@@ -27,7 +27,7 @@ Building, testing and the inner workings of the Shogo native port. For playing, 
 | Engine: movies | Smacker (`.SMK`) movies for the startup logo and intro: our own decoder (palette updates, mono/full/skip/fill blocks, Huffman-coded DPCM sound), full screen and paced by the game clock, interlaced movies shown with their blank lines like the original player, the soundtrack streamed through the mixer; Escape skips. `+DisableMovies 1` skips them |
 | Engine: saves | Quick save/load (F6/F7), the save and load menus, the level-start reload save, and level changes that carry the player over (`SaveObjects`/`RestoreObjects` in our own file format, object references remapped on load, inter-object links, client references so the player is put back into its saved object, the game console's per-level settings). Shogo's original `.sav` files aren't read; portal states aren't saved |
 | App | `Shogo.app`: a launcher that imports the game from GOG's installer (our own Inno Setup 5.5.7 and GOG Galaxy reader, [format notes](installer-format.md)) or a Steam game folder the player picks (app 610860, Windows-only: downloaded with SteamCMD, the launcher shows the commands; it never looks for the game on its own) and starts the game; SDL3 bundled inside |
-| Engine: not yet | Networking; CD audio (the three levels that ask for a CD track have no music) |
+| Engine: not yet | Networking. CD audio isn't missed: the game has a setting for a CD track, but no level fills it in. Three (`34_ENERGY_PLANT`, `35_COMMAND`, `37_GABRIEL`) name no music at all |
 | Engine: everything else | Logging stubs (every `ClientDE`/`ServerDE` entry point), generated from the API headers |
 
 `ctest --test-dir build` runs the engine unit tests (game-data tests use `gamedata/`).

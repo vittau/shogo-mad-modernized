@@ -398,7 +398,8 @@ void WorldRenderer::render(Surface &dst, const Camera &cam)
 
 void WorldRenderer::renderPanel(Surface &dst, const Camera &source, int panel)
 {
-    const Camera cam = source.surround ? panelCamera(source, panel) : source;
+    Camera cam = source.surround ? panelCamera(source, panel) : source;
+    if (!source.surround && source.wideFovX > 0) cam.fovX = source.wideFovX;
     m_backend->begin(dst, frame(cam));
 
     if (m_hasSky && !m_sky.empty()) {
@@ -461,7 +462,7 @@ void WorldRenderer::renderPanel(Surface &dst, const Camera &source, int panel)
     m_backend->draw(m_blended, moving);
     if (!cam.panel && !m_close.empty()) {
         m_backend->clearDepth();
-        // Keep the weapon at its original size on the centre display.
+        // Keep the weapon at its original size, however wide the view is.
         m_backend->draw(m_close, {cam.pos, false, 0.05f, false, &source});
     }
 

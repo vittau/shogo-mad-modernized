@@ -1979,6 +1979,24 @@ static void testTripleDisplay()
             }
         }
     }
+    // The player's field of view: 90 is the game's own, a scope is untouched,
+    // and vehicle mode (108) stays the wider one.
+    {
+        constexpr float degree = 3.14159265f / 180.0f;
+        CHECK(fieldOfView(0) == 90 && fieldOfView(NAN) == 90 && fieldOfView(300) == 90);
+        CHECK(fieldOfView(101) == 100 && fieldOfView(120) == 120);
+        for (int d = kFovMin; d <= kFovMax; d += kFovStep) {
+            CHECK(std::fabs(widenView(90 * degree, d) - d * degree) < 0.0001f);
+            CHECK(widenView(10 * degree, d) == 10 * degree);
+            CHECK(widenView(108 * degree, d) >= d * degree && widenView(108 * degree, d) <= 130.01f * degree);
+            float last = 0;
+            for (int f = 10; f <= 108; ++f) {
+                const float wide = widenView(f * degree, d);
+                CHECK((wide > last || wide > 129.99f * degree) && wide >= f * degree);
+                last = wide;
+            }
+        }
+    }
     struct Recorder : RenderBackend {
         int panel = 0, passes = 0;
         int draws[3]{};

@@ -29,7 +29,7 @@ the menu background on triple monitors.
   follow the music volume setting, and raise the in-game score relative to sound effects.
 
 To get started, open [Options > Display](#display) and select **Triple monitor** under
-**Resolution**. The **Triple FOV** slider is directly below it.
+**Resolution**. The **Field of view** slider is directly below it.
 
 ![Triple monitor mode: a station interior spans all three displays in one continuous view](docs/images/triple-1.webp)
 
@@ -140,7 +140,7 @@ Graphics options are in the game under **Options > Display**:
 | **Resolution: Enhanced / Enhanced 2x** | A bigger window (about half or most of your screen), drawn at full sharpness |
 | **Resolution: Native** | Full screen at your display's full resolution |
 | **Resolution: Triple monitor** | One Metal window across three matching displays |
-| **Triple FOV** | Total horizontal field of view from 145° to 200° in 5° steps. Defaults to 170°. |
+| **Field of view** | How much you see from side to side, from 90° (the original, and the default) to 120° in 5° steps. The weapon, scopes and cutscenes stay as they are. On a triple monitor it's the total across the three screens, from 145° to 200°, 170° by default. |
 | **Intro movies** | Play or skip the Monolith logo and intro on startup |
 
 Changes apply immediately.
@@ -148,7 +148,7 @@ Changes apply immediately.
 For **Triple monitor**, align three displays of the same size and scaling in one horizontal row
 in System Settings > Displays. In Desktop & Dock > Mission Control, turn off
 **Displays have separate Spaces**. If you changed that option, log out and back in.
-In Shogo, move right from **Native** to **Triple monitor**, then down to **Triple FOV**.
+In Shogo, move right from **Native** to **Triple monitor**, then down to **Field of view**.
 Use Left and Right to adjust the side views. The centre view, aiming point, weapon,
 menus and HUD stay fixed. The game remembers the setting when you quit normally.
 
@@ -185,8 +185,6 @@ This fork is about bringing Shogo to Linux, the Steam Deck first. It's early: th
 ## What's not there yet
 
 - **Multiplayer.** Single-player only for now.
-- **CD music on three levels.** A few levels originally played a track from the game CD;
-  those play without music.
 - Saves from the original Windows game can't be loaded — start a fresh campaign.
 
 Found a bug? Open an issue and say which level you were on and what happened.

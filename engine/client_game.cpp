@@ -931,6 +931,8 @@ Camera cameraFor(const EngineObject *cam)
     c.surround = g_surround;
     if (c.surround) {
         if (const auto *fov = G().vars.find("TripleFOV")) c.tripleFovDegrees = tripleFov(fov->number);
+    } else if (cam->clientFlags & kPlayerView) {
+        if (const auto *fov = G().vars.find("FieldOfView")) c.wideFovX = widenView(cam->fovX, fieldOfView(fov->number));
     }
     if (!cam->camFullscreen) c.rect = DRect{cam->camRect[0], cam->camRect[1], cam->camRect[2], cam->camRect[3]};
     DVector u, r, f;

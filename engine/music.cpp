@@ -333,6 +333,9 @@ std::vector<uint8_t> MusicPlayer::readFile(const std::string &name) const
 bool MusicPlayer::setDirectory(const char *dir)
 {
     if (!dir) return false;
+    // The fortress (35_FORTRESS) asks for a folder the game doesn't have. The
+    // instruments and sections it lists are the ones in Inform.
+    if (strcasecmp(dir, "music\\Informant") == 0) dir = "music\\Inform";
     std::string path = resolveGamePath(dir);
     struct stat st;
     if (stat(path.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
@@ -620,7 +623,7 @@ namespace {
 
 DBOOL initMusic(char *driver)
 {
-    // "ima.dll" is the interactive music; "cdaudio.dll" would be CD tracks, which there are none of.
+    // "ima.dll" is the interactive music; "cdaudio.dll" would be CD tracks, which no level names.
     bool ima = driver && strcasestr(driver, "ima") != nullptr;
     if (ima) mixer().setMusicSource([](float *out, int frames) { music().render(out, frames); });
     return ima ? DTRUE : DFALSE;

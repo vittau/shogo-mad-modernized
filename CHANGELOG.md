@@ -17,6 +17,10 @@ players. The Release workflow refuses to publish a version that has no section.
   runs in slow motion behind it.
 - **Smoother HUD, menus and text.** They're enlarged evenly to the screen's resolution
   instead of in blocks of uneven size. `+SmoothHUD 0` brings the blocks back.
+- **Field of view.** **Options > Display > field of view** goes from the original 90° to
+  120°. The weapon keeps its size, and scopes and cutscenes look the same.
+- **Music in the fortress.** The level asks for a music folder under a name the game
+  doesn't have, so it was silent.
 - In a yes/no question, Enter is yes and Escape is no, as well as Y and N.
 
 ## 1.1

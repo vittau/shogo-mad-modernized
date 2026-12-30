@@ -11,6 +11,7 @@
 #include "engine/surfaces.h"
 #include "engine/world_dat.h"
 #include "shogo_triple_fov.h"
+#include "shogo_view_fov.h"
 
 #include <cmath>
 #include <cstdint>
@@ -42,6 +43,7 @@ struct Camera {
     Vec3 pos;
     float pitch = 0, yaw = 0, roll = 0;  // radians; LithTech euler order, +pitch looks down
     float fovX = 1.5708f;                // horizontal field of view
+    float wideFovX = 0;                  // the level's, when the player wants it wider than the weapon's
     bool surround = false;
     int panel = 0;                       // -1 left, 0 centre, +1 right
     DRect rect{0, 0, 0, 0};              // viewport on the target (empty = whole surface)
