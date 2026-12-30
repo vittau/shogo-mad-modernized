@@ -170,7 +170,7 @@ void Input::padDefaults()
         const char *action;
     } kDefaults[] = {
         {PadA, "Jump"},           {PadB, "Duck"},          {PadX, "DoubleJump"},     {PadY, "VehicleModeToggle"},
-        {PadLB, "PrevWeapon"},    {PadRB, "NextWeapon"},   {PadLT, "Zoom"},          {PadRT, "Fire"},
+        {PadLB, "WeaponWheel"},   {PadRB, "NextWeapon"},   {PadLT, "Zoom"},          {PadRT, "Fire"},
         {PadBack, "Objectives"},  {PadR3, "ChaseView"},    {PadUp, "TractorBeam"},   {PadDown, "CursorTog"},
         {PadLeft, "QuickSave"},   {PadRight, "ShowOrdinance"},
     };

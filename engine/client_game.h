@@ -32,6 +32,9 @@ public:
 
     // Installs the client game functions (call after installClientAPI).
     void installClient(ClientDE *de, ClientContext *ctx);
+    // The console commands that aren't variables: the input system's, and the
+    // weapon wheel's (WeaponWheelSpeed N, BlurScreen LIGHT).
+    bool command(const std::vector<std::string> &args);
     // Runs the server for dt seconds and delivers its messages to the client shell.
     void update(double dt);
     // Hands the first `count` queued server messages to the client shell.
@@ -53,6 +56,10 @@ public:
 
     // Internal state.
     std::vector<int> commandsOn;  // for OnCommandOn / OnCommandOff edges
+    // The weapon wheel (src/game/WeaponWheel.cpp) is open, and the game runs at
+    // this much of its speed; 0 when it's closed.
+    float wheelSpeed = 0;
+    bool wheelOpen() const { return wheelSpeed > 0 && server.worldRunning && input.enabled; }
     const WorldData *renderedWorld = nullptr;
     bool enteredWorld = false;
     // The last camera drawn (F12 writes it to positions.txt).

@@ -13,6 +13,8 @@ players. The Release workflow refuses to publish a version that has no section.
 - **Gamepads.** Play and use the menus with a gamepad, on the Mac too. The buttons are
   listed in the [Linux guide](docs/linux.md#controls), and **Options > gamepad** changes
   them.
+- **Weapon wheel.** Hold L1 on a gamepad to choose a weapon from a wheel while the game
+  runs in slow motion behind it.
 - In a yes/no question, Enter is yes and Escape is no, as well as Y and N.
 
 ## 1.1

@@ -263,6 +263,18 @@ int main(int argc, char **argv)
             screen->present(dst);  // the new scale applies from the next screen on
         }
     }
+    // The blur isn't exact, but it's the same blur.
+    Surface blurred[2] = {shots[2], shots[2]};
+    blurDim(blurred[0], 0.5f);
+    const float scaled = screen->scale();
+    screen->setScale(1);
+    screen->present(blurred[1]);
+    screen->blurDim(blurred[1], 0.5f);
+    screen->toCPU(blurred[1]);
+    if (out) {
+        writePNG(blurred[0], (std::string(out) + "_blur_sw.png").c_str());
+        writePNG(blurred[1], (std::string(out) + "_blur_gpu.png").c_str());
+    }
     if (out) {
         const char *names[5] = {"_sw.png", "_gpu.png", "_screen_sw.png", "_screen_gpu.png", "_screen_gpu_x2.5.png"};
         for (int b = 0; b < 5; ++b) writePNG(shots[b], (std::string(out) + names[b]).c_str());
@@ -271,6 +283,9 @@ int main(int argc, char **argv)
     Diff d = compare(shots[0], shots[1]);
     printf("3D: %.2f%% of pixels differ, %.2f%% by more than 8, worst %u\n", d.differ, d.big, d.worst);
     bool ok = d.big <= 0.5;
+    d = compare(blurred[0], blurred[1]);
+    printf("Blur: %.2f%% of pixels differ by more than 8, worst %u\n", d.big, d.worst);
+    ok &= d.big <= 0.5;
     // On the GPU screen, 2D pixels must be exactly the CPU's, and the rest
     // exactly what the GPU backend drew through a CPU frame.
     size_t drawn2D = 0, wrong2D = 0, wrong3D = 0, wrongScaled = 0;
@@ -287,7 +302,7 @@ int main(int argc, char **argv)
     printf("GPU screen: %zu of %zu 2D pixels differ from the CPU's, %zu other pixels from the GPU backend's\n", wrong2D,
            drawn2D, wrong3D);
     printf("GPU screen at 2.5x (%s): %zu of %zu 2D pixels differ from the CPU's\n",
-           screen->scale() == 2.5f ? "read back per screen pixel" : "NOT SCALED", wrongScaled, drawn2D);
-    ok = ok && drawn2D > 0 && wrong2D == 0 && wrong3D == 0 && wrongScaled == 0 && screen->scale() == 2.5f;
+           scaled == 2.5f ? "read back per screen pixel" : "NOT SCALED", wrongScaled, drawn2D);
+    ok = ok && drawn2D > 0 && wrong2D == 0 && wrong3D == 0 && wrongScaled == 0 && scaled == 2.5f;
     return ok ? 0 : 1;
 }

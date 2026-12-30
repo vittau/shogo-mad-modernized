@@ -59,6 +59,22 @@ private:
     bool m_stickReady = true;  // for the menus: false until a stick pushed in play is let go
 };
 
+// The stick that chooses in the weapon wheel. One already in use as the wheel
+// opens (walking, aiming) chooses nothing until it's moved from where it was,
+// and after the wheel closes it does nothing until it's let go, so taking a
+// weapon doesn't turn the camera.
+class WheelStick {
+public:
+    // Once a frame, before Gamepad::update: centres the stick in `pad` while
+    // it's taken. True when it points somewhere, with that in x and y.
+    bool update(PadState &pad, bool left, bool open, double dt, float *x, float *y);
+
+private:
+    bool m_taken = false, m_moved = false, m_wasOpen = false;
+    double m_used = 0;  // seconds it's been pushed
+    float m_startX = 0, m_startY = 0;
+};
+
 }  // namespace shogo
 
 #endif

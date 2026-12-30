@@ -22,6 +22,7 @@ struct Action {
 const Action kActions[] = {
     {COMMAND_ID_FIRING, "Fire", IDS_CONTROL_FIRE, nullptr},
     {COMMAND_ID_ZOOM, "Zoom", 0, "zoom"},
+    {COMMAND_ID_WEAPONWHEEL, "WeaponWheel", 0, "weapon wheel"},
     {COMMAND_ID_NEXT_WEAPON, "NextWeapon", IDS_CONTROL_NEXTWEAPON, nullptr},
     {COMMAND_ID_PREV_WEAPON, "PrevWeapon", IDS_CONTROL_PREVIOUSWEAPON, nullptr},
     {COMMAND_ID_CROSSHAIRTOGGLE, "CursorTog", IDS_CONTROL_CROSSHAIRTOGGLE, nullptr},
@@ -61,7 +62,7 @@ const Action kActions[] = {
 const int kActionCount = int(sizeof kActions / sizeof *kActions);
 
 // The menu's rows.
-enum { LookSpeed, Invert, FirstAction, Defaults = FirstAction + kActionCount, Back, RowCount };
+enum { LookSpeed, Invert, WheelPointer, FirstAction, Defaults = FirstAction + kActionCount, Back, RowCount };
 
 const int kSpacing = 3;
 
@@ -72,6 +73,15 @@ int lookSpeed(CClientDE *client)  // in tenths
     HCONSOLEVAR v = client->GetConsoleVar(const_cast<char *>("GamepadSensitivity"));
     const float speed = v ? client->GetVarValueFloat(v) : 1;
     return speed > 0 ? std::clamp(int(speed * 10 + 0.5f), 2, 40) : 10;
+}
+
+// What points at a weapon in the wheel (GameHost::gamepad).
+const char *const kWheelPointers[] = {"right stick", "left stick", "mouse"};
+
+int wheelPointer(CClientDE *client)
+{
+    HCONSOLEVAR v = client->GetConsoleVar(const_cast<char *>("WheelPointer"));
+    return v ? std::clamp(int(client->GetVarValueFloat(v)), 0, 2) : 0;
 }
 
 // The button bound to a command, "" if none.
@@ -128,6 +138,8 @@ void CGamepadMenu::change(int delta)
         auto &setting = m_pRiotMenu->GetSettings()->Control[RS_CTRL_JOYINVERTY];
         setting.nValue = !setting.nValue;
         run(m_pClientDE, setting.nValue ? "JoyInvertY 1" : "JoyInvertY 0");
+    } else if (m_nSelection == WheelPointer) {
+        run(m_pClientDE, "WheelPointer " + std::to_string((wheelPointer(m_pClientDE) + delta + 3) % 3));
     } else {
         return;
     }
@@ -144,13 +156,14 @@ void CGamepadMenu::Return()
         return;
     }
     if (m_nSelection == LookSpeed) return;
-    if (m_nSelection == Invert) {
+    if (m_nSelection == Invert || m_nSelection == WheelPointer) {
         change(1);
         return;
     }
     if (m_nSelection == Defaults) {
         run(m_pClientDE, "GamepadDefaults");
         run(m_pClientDE, "GamepadSensitivity 1");
+        run(m_pClientDE, "WheelPointer 0");
         m_pRiotMenu->GetSettings()->Control[RS_CTRL_JOYINVERTY].nValue = 0;
         run(m_pClientDE, "JoyInvertY 0");
     } else {
@@ -266,6 +279,8 @@ DBOOL CGamepadMenu::LoadSurfaces()
     text(rows[LookSpeed].value, 0, (std::to_string(tenths / 10) + "." + std::to_string(tenths % 10)).c_str());
     text(rows[Invert].name, 0, "invert look");
     text(rows[Invert].value, m_pRiotMenu->GetSettings()->Control[RS_CTRL_JOYINVERTY].nValue ? IDS_YES : IDS_NO, nullptr);
+    text(rows[WheelPointer].name, 0, "wheel pointer");
+    text(rows[WheelPointer].value, 0, kWheelPointers[wheelPointer(m_pClientDE)]);
     DeviceBinding *bindings = m_pClientDE->GetDeviceBindings(DEVICETYPE_JOYSTICK);
     for (int i = 0; i < kActionCount; ++i) {
         Row &row = rows[FirstAction + i];

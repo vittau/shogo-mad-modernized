@@ -1450,6 +1450,31 @@ static void testGamepad()
     o = pad.update(s, PadMode::Bind, 0.02);
     CHECK(o.pressed.empty() && o.keys == (Keys{{0x1B, 1}}));
 
+    // The weapon wheel's stick: in use as the wheel opens, it chooses nothing
+    // until it moves, and it's taken from the game until it's let go.
+    WheelStick wheel;
+    float x = 0, y = 0;
+    s = {};
+    s.rightX = 0.9f, s.leftY = -1;
+    CHECK(!wheel.update(s, false, false, 0.02, &x, &y) && s.rightX == 0.9f);
+    for (int i = 0; i < 20; ++i) wheel.update(s, false, false, 0.02, &x, &y);
+    CHECK(!wheel.update(s, false, true, 0.02, &x, &y) && s.rightX == 0 && s.leftY == -1);
+    s.rightX = 0.9f;
+    CHECK(!wheel.update(s, false, true, 0.02, &x, &y));
+    s.rightX = 0, s.rightY = 0.9f;
+    CHECK(wheel.update(s, false, true, 0.02, &x, &y) && x == 0 && y == 0.9f && s.rightY == 0);
+    s.rightY = 0.9f;
+    CHECK(!wheel.update(s, false, false, 0.02, &x, &y) && s.rightY == 0);  // closed, still pushed
+    s.rightY = 0.1f;
+    CHECK(!wheel.update(s, false, false, 0.02, &x, &y));
+    s.rightY = 0.9f;
+    CHECK(!wheel.update(s, false, false, 0.02, &x, &y) && s.rightY == 0.9f);  // the camera's again
+    // Pushed along with the button, it chooses at once.
+    WheelStick quick;
+    s = {};
+    s.rightX = 0.9f;
+    CHECK(!quick.update(s, false, false, 0.02, &x, &y) && quick.update(s, false, true, 0.02, &x, &y));
+
     for (int i = 0; i < PadButtonCount; ++i) CHECK(padButton(padButtonName(i)) == i);
     CHECK(padButton("d-pad up") == PadUp && padButton("Nope") == -1);
 
@@ -1484,6 +1509,14 @@ static void testGamepad()
     CHECK(off[0] == 0.5f && off[1] == -0.25f);
     input.axisOffsets(off);
     CHECK(off[0] == 0 && off[1] == 0);
+    // A mouse (a Steam Deck's gyroscope) and the stick at once: both count.
+    input.command({"AddAction", "Axis1", "-1"});
+    input.command({"rangebind", "##mouse", "X Axis", "0", "0", "Axis1"});
+    input.command({"scale", "##mouse", "X Axis", "0.5"});
+    for (int i = 0; i < 16; ++i) input.mouseMotion(0.25f, 0);
+    input.look(0.5f, 0);
+    input.axisOffsets(off);
+    CHECK(off[0] == 2.5f);
     input.enabled = false;
     CHECK(!input.isCommandOn(6) && input.activeCommands().empty());
 }

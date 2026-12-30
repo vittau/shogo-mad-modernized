@@ -241,6 +241,53 @@ void fillRect(Surface &dst, const DRect *rect, uint32_t color)
     for (int y = r.top; y < r.bottom; ++y) std::fill(dst.row(y) + r.left, dst.row(y) + r.right, color);
 }
 
+namespace {
+// Resized with linear filtering, as a GPU's sampler does it.
+Surface resized(const Surface &s, int w, int h)
+{
+    Surface out(w, h);
+    for (int y = 0; y < h; ++y) {
+        const float fy = std::clamp((float(y) + 0.5f) * float(s.height) / float(h) - 0.5f, 0.0f, float(s.height - 1));
+        const int y0 = int(fy), y1 = std::min(y0 + 1, s.height - 1), wy = int((fy - float(y0)) * 256);
+        const uint32_t *r0 = s.row(y0), *r1 = s.row(y1);
+        uint32_t *to = out.row(y);
+        for (int x = 0; x < w; ++x) {
+            const float fx = std::clamp((float(x) + 0.5f) * float(s.width) / float(w) - 0.5f, 0.0f, float(s.width - 1));
+            const int x0 = int(fx), x1 = std::min(x0 + 1, s.width - 1), wx = int((fx - float(x0)) * 256);
+            uint32_t p = 0;
+            for (int shift = 0; shift < 24; shift += 8) {
+                auto c = [&](uint32_t v) { return int((v >> shift) & 255); };
+                const int top = c(r0[x0]) * (256 - wx) + c(r0[x1]) * wx, bottom = c(r1[x0]) * (256 - wx) + c(r1[x1]) * wx;
+                p |= uint32_t((top * (256 - wy) + bottom * wy + 32768) >> 16) << shift;
+            }
+            to[x] = p;
+        }
+    }
+    return out;
+}
+}  // namespace
+
+int blurLevels(int height)
+{
+    int n = 0;
+    while ((height >> n) > 120) ++n;
+    return n;
+}
+
+void blurDim(Surface &s, float light)
+{
+    const int levels = blurLevels(s.height);
+    Surface small = s;
+    for (int i = 1; i <= levels; ++i) small = resized(small, std::max(1, s.width >> i), std::max(1, s.height >> i));
+    for (int i = levels - 1; i >= 0; --i) small = resized(small, std::max(1, s.width >> i), std::max(1, s.height >> i));
+    const int l = int(light * 256);
+    for (size_t i = 0; i < s.pixels.size(); ++i) {
+        const uint32_t p = small.pixels[i];
+        s.pixels[i] = ((((p >> 16) & 255) * l) >> 8) << 16 | ((((p >> 8) & 255) * l) >> 8) << 8 | ((p & 255) * l) >> 8;
+    }
+    s.touch();
+}
+
 DRect borderSize(const Surface &s, uint32_t color)
 {
     auto rowIs = [&](int y) {

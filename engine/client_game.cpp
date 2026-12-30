@@ -1142,6 +1142,21 @@ DRESULT renderObjects(HLOCALOBJ hCam, HLOCALOBJ *list, int n)
 #define HOOK(name, fn) shogo_set_virtual_hook("ClientDE::" name, (void *)&fn)
 }  // namespace
 
+bool GameSession::command(const std::vector<std::string> &a)
+{
+    if (a.size() == 2 && !strcasecmp(a[0].c_str(), "WeaponWheelSpeed")) {
+        wheelSpeed = std::clamp(float(atof(a[1].c_str())), 0.0f, 1.0f);
+        return true;
+    }
+    if (a.size() == 2 && !strcasecmp(a[0].c_str(), "BlurScreen")) {
+        const float light = std::clamp(float(atof(a[1].c_str())), 0.0f, 1.0f);
+        if (ctx->screenTarget) ctx->screenTarget->blurDim(*ctx->screen, light);
+        else blurDim(*ctx->screen, light);
+        return true;
+    }
+    return input.command(a);
+}
+
 void GameSession::installClient(ClientDE *c, ClientContext *context)
 {
     instance = this;
@@ -1157,7 +1172,7 @@ void GameSession::installClient(ClientDE *c, ClientContext *context)
         if (shell && shell->OnExitWorld) shell->OnExitWorld(shell);
     };
     server.commandOn = [this](int c) { return input.isCommandOn(c); };
-    vars.commands = [this](const std::vector<std::string> &a) { return input.command(a); };
+    vars.commands = [this](const std::vector<std::string> &a) { return command(a); };
 
     c->ReadConfigFile = apiReadConfigFile;
     c->WriteConfigFile = apiWriteConfigFile;

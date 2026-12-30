@@ -461,6 +461,9 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    // Nothing here takes a pointer; a gamepad's gyroscope would drag it about
+    // over the menus.
+    if (fullScreenOnly()) SDL_HideCursor();
     Uint64 last = SDL_GetTicksNS();
     bool running = true, captured = false;
     Pads pads;

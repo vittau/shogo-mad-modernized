@@ -18,6 +18,7 @@
 
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 struct SDL_GPUDevice;
 struct SDL_GPUCommandBuffer;
@@ -51,6 +52,7 @@ public:
                        float sx, float sy, const BlitParams &p) override;
     void maskedBlit(Surface &screen, const Surface &src, const Surface &mask, const DRect *srcRect, int dx, int dy,
                     uint32_t key) override;
+    void blurDim(Surface &screen, float light) override;
     void toCPU(Surface &screen) override;
     void cpuWrites(Surface &screen) override;
     void present(Surface &screen) override;
@@ -92,9 +94,9 @@ private:
     void release();
     SDL_GPUTexture *source(const Surface &s);
     void draw(Surface &screen, const DRect &rect, Op &op, const Surface *src, const Surface *mask,
-              bool additive = false);
+              SDL_GPUGraphicsPipeline *pipe = nullptr);  // null: m_copy
     void drawTo(SDL_GPUTexture *target, const DRect &rect, Op &op, SDL_GPUTexture *src,
-                SDL_GPUTexture *mask, bool additive);
+                SDL_GPUTexture *mask, SDL_GPUGraphicsPipeline *pipe = nullptr);
     void upload(SDL_GPUTexture *tex, const Surface &s);
     void download(SDL_GPUTexture *tex, int w, int h, uint32_t *out);
 
@@ -103,7 +105,7 @@ private:
     GpuPresenter *m_presenter = nullptr;
     SDL_GPUDevice *m_device = nullptr;
     bool m_ownsDevice = false;
-    SDL_GPUGraphicsPipeline *m_copy = nullptr, *m_add = nullptr;
+    SDL_GPUGraphicsPipeline *m_copy = nullptr, *m_add = nullptr, *m_multiply = nullptr;
     SDL_GPUSampler *m_sampler = nullptr;
     SDL_GPUTexture *m_dummy = nullptr;
 
@@ -111,6 +113,7 @@ private:
     SDL_GPUTexture *m_side[2] = {};
     bool m_sideDrawn[2] = {};
     SDL_GPUTexture *m_low = nullptr;  // screen-sized, when scaled: uploads and read-backs pass through it
+    std::vector<SDL_GPUTexture *> m_halves;  // m_tex's size halved 1, 2... times, for blurDim
     SDL_GPUTransferBuffer *m_up = nullptr, *m_down = nullptr;
     uint64_t m_screenId = 0;
     int m_w = 0, m_h = 0, m_tw = 0, m_th = 0;

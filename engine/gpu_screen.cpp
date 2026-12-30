@@ -202,10 +202,14 @@ bool GpuScreen::init(GpuPresenter *presenter)
         ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         ct.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
         m_add = SDL_CreateGPUGraphicsPipeline(m_device, &pi);
+        // The frame times the colour.
+        ct.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        ct.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_COLOR;
+        m_multiply = SDL_CreateGPUGraphicsPipeline(m_device, &pi);
     }
     if (vs) SDL_ReleaseGPUShader(m_device, vs);
     if (fs) SDL_ReleaseGPUShader(m_device, fs);
-    if (!m_copy || !m_add) return false;
+    if (!m_copy || !m_add || !m_multiply) return false;
 
     SDL_GPUSamplerCreateInfo smp{};
     smp.min_filter = smp.mag_filter = SDL_GPU_FILTER_NEAREST;
@@ -235,6 +239,7 @@ GpuScreen::~GpuScreen()
         if (m_sampler) SDL_ReleaseGPUSampler(m_device, m_sampler);
         if (m_copy) SDL_ReleaseGPUGraphicsPipeline(m_device, m_copy);
         if (m_add) SDL_ReleaseGPUGraphicsPipeline(m_device, m_add);
+        if (m_multiply) SDL_ReleaseGPUGraphicsPipeline(m_device, m_multiply);
         if (m_ownsDevice) SDL_DestroyGPUDevice(m_device);
     }
     if (m_ownsDevice) SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -289,6 +294,9 @@ void GpuScreen::release()
         tex = nullptr;
     }
     m_sideDrawn[0] = m_sideDrawn[1] = false;
+    for (SDL_GPUTexture *tex : m_halves)
+        if (tex) SDL_ReleaseGPUTexture(m_device, tex);
+    m_halves.clear();
     if (m_tex) SDL_ReleaseGPUTexture(m_device, m_tex);
     if (m_low) SDL_ReleaseGPUTexture(m_device, m_low);
     if (m_up) SDL_ReleaseGPUTransferBuffer(m_device, m_up);
@@ -347,7 +355,7 @@ void GpuScreen::sync(Surface &screen)
             op.a[0] = kBlit;
             op.a[2] = m_w;
             op.a[3] = m_h;
-            drawTo(m_tex, DRect{0, 0, m_w, m_h}, op, m_low, m_dummy, false);
+            drawTo(m_tex, DRect{0, 0, m_w, m_h}, op, m_low, m_dummy);
             endPass();
         } else {
             upload(m_tex, screen);
@@ -390,7 +398,7 @@ SDL_GPUTexture *GpuScreen::source(const Surface &s)
 }
 
 void GpuScreen::draw(Surface &screen, const DRect &r, Op &op, const Surface *src, const Surface *mask,
-                     bool additive)
+                     SDL_GPUGraphicsPipeline *pipe)
 {
     if (r.right <= r.left || r.bottom <= r.top) return;
     sync(screen);
@@ -398,14 +406,14 @@ void GpuScreen::draw(Surface &screen, const DRect &r, Op &op, const Surface *src
     SDL_GPUTexture *srcTex = src ? source(*src) : m_dummy;
     SDL_GPUTexture *maskTex = mask ? source(*mask) : m_dummy;
     if (!srcTex || !maskTex) return;
-    drawTo(m_tex, r, op, srcTex, maskTex, additive);
+    drawTo(m_tex, r, op, srcTex, maskTex, pipe);
     m_state = State::GPU;
 }
 
 // Draws op over rect (screen pixels) into target (the screen texture, or the
 // screen-sized one). A pass on target stays open for the next draws.
 void GpuScreen::drawTo(SDL_GPUTexture *target, const DRect &r, Op &op, SDL_GPUTexture *srcTex,
-                       SDL_GPUTexture *maskTex, bool additive)
+                       SDL_GPUTexture *maskTex, SDL_GPUGraphicsPipeline *pipe)
 {
     if (!cmd()) return;
     if (m_pass && target != m_passTarget) endPass();
@@ -418,7 +426,7 @@ void GpuScreen::drawTo(SDL_GPUTexture *target, const DRect &r, Op &op, SDL_GPUTe
         m_pass = SDL_BeginGPURenderPass(m_cmd, &ct, 1, nullptr);
         if (!m_pass) return;
     }
-    SDL_GPUGraphicsPipeline *pipe = additive ? m_add : m_copy;
+    if (!pipe) pipe = m_copy;
     if (pipe != m_bound) {
         SDL_BindGPUGraphicsPipeline(m_pass, pipe);
         m_bound = pipe;
@@ -454,8 +462,49 @@ void GpuScreen::add(Surface &screen, const DRect &rect, const uint32_t rgb[3], i
     Op op;
     op.a[0] = kAdd;
     for (int i = 0; i < 3; ++i) op.add[i] = float(rgb[i]) / 255.0f;
-    if (panel) drawTo(m_side[panel > 0], clampRect(rect, screen), op, m_dummy, m_dummy, true);
-    else draw(screen, clampRect(rect, screen), op, nullptr, nullptr, true);
+    if (panel) drawTo(m_side[panel > 0], clampRect(rect, screen), op, m_dummy, m_dummy, m_add);
+    else draw(screen, clampRect(rect, screen), op, nullptr, nullptr, m_add);
+}
+
+void GpuScreen::blurDim(Surface &screen, float light)
+{
+    sync(screen);
+    endPass();
+    if (!m_tex || !cmd()) return;
+    const int levels = blurLevels(m_th);
+    while (int(m_halves.size()) < levels) {
+        const int n = int(m_halves.size()) + 1;
+        SDL_GPUTextureCreateInfo ti{};
+        ti.type = SDL_GPU_TEXTURETYPE_2D;
+        ti.format = kFormat;
+        ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ti.width = Uint32(std::max(1, m_tw >> n));
+        ti.height = Uint32(std::max(1, m_th >> n));
+        ti.layer_count_or_depth = 1;
+        ti.num_levels = 1;
+        SDL_GPUTexture *tex = SDL_CreateGPUTexture(m_device, &ti);
+        if (!tex) break;
+        m_halves.push_back(tex);
+    }
+    auto copy = [&](int from, int to) {  // times halved; 0 is the screen
+        SDL_GPUBlitInfo b{};
+        b.source.texture = from ? m_halves[size_t(from - 1)] : m_tex;
+        b.source.w = Uint32(std::max(1, m_tw >> from));
+        b.source.h = Uint32(std::max(1, m_th >> from));
+        b.destination.texture = to ? m_halves[size_t(to - 1)] : m_tex;
+        b.destination.w = Uint32(std::max(1, m_tw >> to));
+        b.destination.h = Uint32(std::max(1, m_th >> to));
+        b.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        b.filter = SDL_GPU_FILTER_LINEAR;
+        SDL_BlitGPUTexture(m_cmd, &b);
+    };
+    const int have = std::min(levels, int(m_halves.size()));
+    for (int i = 0; i < have; ++i) copy(i, i + 1);
+    for (int i = have; i > 0; --i) copy(i, i - 1);
+    Op op;
+    op.a[0] = kAdd;  // a plain colour; the pipeline multiplies
+    for (int i = 0; i < 3; ++i) op.add[i] = light;
+    draw(screen, whole(screen), op, nullptr, nullptr, m_multiply);
 }
 
 void GpuScreen::blit(Surface &screen, const Surface &src, const DRect *srcRect, int dx, int dy, const BlitParams &p)
@@ -684,7 +733,7 @@ void GpuScreen::toCPU(Surface &screen)
         op.a[0] = kDown;
         op.sc[1] = float(m_tw) / float(m_w);
         op.sc[3] = float(m_th) / float(m_h);
-        drawTo(m_low, DRect{0, 0, m_w, m_h}, op, m_tex, m_dummy, false);
+        drawTo(m_low, DRect{0, 0, m_w, m_h}, op, m_tex, m_dummy);
         download(m_low, m_w, m_h, screen.pixels.data());
     } else {
         download(m_tex, m_w, m_h, screen.pixels.data());

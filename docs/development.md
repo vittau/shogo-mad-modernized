@@ -121,7 +121,7 @@ cd gamedata && ../build/shogo-probe +runworld "Worlds\02_Quarters" --frames 1700
 ```
 
 `--pad LX,LY,RX,RY[,BUTTON...]@from-to` holds a gamepad's sticks (-1 to 1) and buttons
-(numbers from `PadButton` in `engine/gamepad.h`). Keys are Windows VK codes; hold them (`--hold`) for a few frames, since the game polls its
+(numbers from `PadButton` in `engine/gamepad.h`), along with `--mouse` if need be. Keys are Windows VK codes; hold them (`--hold`) for a few frames, since the game polls its
 commands once a frame and a `--key` press is released within the same frame.
 
 The probe runs 30 game frames a second; `--fps N` runs N (each probe frame becomes N/30 game

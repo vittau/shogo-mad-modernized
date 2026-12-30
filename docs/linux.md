@@ -32,7 +32,9 @@ The others may send keys and mouse clicks instead of the gamepad's buttons. The 
 | Look | Right stick | Mouse |
 | Fire | R2 | Left button |
 | Zoom (weapons with a scope) | L2 | The weapon's number again |
-| Previous / next weapon | L1 / R1 | [ / ] |
+| Weapon wheel | Hold L1 | |
+| Previous weapon | Tap L1 | [ |
+| Next weapon | R1 | ] |
 | Jump | A | Space |
 | Double jump (high, in a mech) | X | Z |
 | Crouch | B | C |
@@ -54,6 +56,23 @@ without one. Actions with no button to begin with are there too: quick load, eac
 reload, turning around...
 
 In menus, the D-pad or left stick moves, A chooses and B goes back.
+
+### The weapon wheel
+
+While its button is held, the game slows to a tenth of its speed and a wheel shows the
+weapons you have, on foot or for your mech. Point at one and let go to take it; let go
+without pointing to keep yours. **Options > gamepad > wheel pointer** chooses what points:
+the right stick, the left stick or the mouse. Only that one does, so a gyroscope doesn't
+disturb a stick's choice.
+
+### Aiming with the Steam Deck's gyroscope
+
+The game takes the mouse and the gamepad at the same time. In the game's controller
+settings in Steam, keep a gamepad layout and set the gyroscope's behaviour to a mouse.
+
+For fine aiming, put **Options > mouse > sensitivity** at its lowest and raise the
+gyroscope's in Steam: each step of the mouse then turns the view by less. Where Steam asks
+for the dots in a full turn (360°), it's 5027 at the lowest and 1359 at the usual setting.
 
 ## Where things are
 

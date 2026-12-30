@@ -44,6 +44,7 @@ public:
     {
         if (m_trackPad) m_tracked.push_back({Pad, button});
     }
+    void dropMouseMotion() { m_delta[0] = m_delta[1] = 0; }
     void look(float yaw, float pitch) { m_look[0] += yaw; m_look[1] += pitch; }
     // Wheel movement in notches (+ away from the player). It moves the Z axis
     // (120 per notch, like DirectInput) and presses the wheel buttons

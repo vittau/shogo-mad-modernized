@@ -49,8 +49,9 @@ public:
     void mouseButton(int button, bool down);
     void mouseWheel(float notches);
     // The gamepad as it is now (nothing held if there's none), once before each
-    // frame. Console variables: GamepadSensitivity, its look speed (1), and
-    // JoyInvertY, whether up looks down (0).
+    // frame. Console variables: GamepadSensitivity, its look speed (1);
+    // JoyInvertY, whether up looks down (0); WheelPointer, what chooses in
+    // the weapon wheel (0 the right stick, 1 the left one, 2 the mouse).
     void gamepad(const PadState &pad, double dt);
     // True while the game wants mouse look (in a world, input enabled).
     bool wantsMouseCapture() const;
@@ -60,6 +61,7 @@ public:
 
 private:
     Gamepad m_pad;
+    WheelStick m_wheelStick;
 };
 
 }  // namespace shogo

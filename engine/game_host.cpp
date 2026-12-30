@@ -135,6 +135,7 @@ bool GameHost::startClient(const char *path, int width, int height, std::string 
 
 void GameHost::frame(double dt)
 {
+    if (session.wheelOpen()) dt *= session.wheelSpeed;
     client.frameTime = dt;
     client.time += dt;
     session.update(dt);
@@ -203,7 +204,7 @@ void GameHost::keyUp(int vk)
 void GameHost::mouseMotion(float dx, float dy) { session.input.mouseMotion(dx, dy); }
 void GameHost::mouseButton(int button, bool down) { session.input.mouseButton(button, down); }
 void GameHost::mouseWheel(float notches) { session.input.mouseWheel(notches); }
-void GameHost::gamepad(const PadState &pad, double dt)
+void GameHost::gamepad(const PadState &now, double dt)
 {
     Input &input = session.input;
     auto number = [&](const char *name, float otherwise) {
@@ -212,6 +213,10 @@ void GameHost::gamepad(const PadState &pad, double dt)
     };
     const float sensitivity = number("GamepadSensitivity", 1);
     const PadMode mode = input.tracking() ? PadMode::Bind : wantsMouseCapture() ? PadMode::Play : PadMode::Menus;
+    PadState pad = now;
+    float wheelX = 0, wheelY = 0;
+    const int pointer = int(number("WheelPointer", 0));
+    const bool pointing = m_wheelStick.update(pad, pointer == 1, session.wheelOpen() && pointer != 2, dt, &wheelX, &wheelY);
     const Gamepad::Output out = m_pad.update(pad, mode, dt, sensitivity > 0 ? sensitivity : 1);
     // Only the menus see these keys: they aren't held for commands bound to
     // them, nor taken for the key a menu is waiting for.
@@ -224,6 +229,15 @@ void GameHost::gamepad(const PadState &pad, double dt)
         else if (input.tracking()) clientShell->OnKeyDown(clientShell, 0x1B, 1);  // a menu waiting for a key: never mind
     }
     input.padHeld(out.buttons, out.commands);
+    const int wheel = input.actionId("WeaponWheel");
+    if (session.wheelOpen() && input.isCommandOn(wheel)) {
+        // Only what the player chose to point with does. A stick goes far
+        // enough to count at once, however little a mouse moves in a frame;
+        // the mouse, if it's the pad's gyroscope, is never quite still.
+        if (pointing) input.look(wheelX * 20, wheelY * 20);
+        if (pointer != 2 && !out.buttons.empty()) input.dropMouseMotion();
+        return;
+    }
     // The game turns the mouse's and the stick's way of looking over together.
     const bool invert = number("JoyInvertY", 0) != 0, mouseInvert = number("MouseInvertY", 0) != 0;
     input.look(out.yaw, invert == mouseInvert ? out.pitch : -out.pitch);

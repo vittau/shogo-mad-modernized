@@ -832,6 +832,9 @@ file ClientShellDLL/PlayerInventory.cpp 683acca294df0a85
 @ 651 1 8f21eaa953e51a4c
 + ["\t", [651, 6, 11], ";\n"]
 + [[651, 0, 7], " ", [651, 11, null]]
+file ClientShellDLL/PlayerInventory.h 92ba7a1a51d340ce
+@ 44 0 -
++ [[56, 0, 10], "GetGunIco", [43, 17, 35], "\t{ return ", [72, 12, 23], "nWeaponId]; }\t// native port: for the weapon wheel\n"]
 file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 @ 827 0 -
 + ["\n"]
@@ -839,6 +842,14 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + ["\tUnbindHiddenCommands(", [824, 1, 10], [824, 59, null]]
 + ["\tSetUpReloadCommand(", [824, 1, 10], [824, 59, null]]
 + ["\tSetUpGamepad(", [824, 1, 10], [824, 59, null]]
+@ 2971 0 -
++ [[2971, 0, 4], "Native port:", [2971, 18, 24], [3394, 19, 30], "wheel open they point at a weapon.\n"]
++ ["\tif (m_weaponWheel.IsOpen())\n"]
++ ["\t{\n"]
++ [[2718, 0, 10], "Wheel.Point", [2969, 26, 34], "[0],", [3007, 79, 90], [2969, 34, null]]
++ [[3038, 0, 11], [2969, 20, 26], [237, 30, 41], [2969, 26, 35], ");\n"]
++ ["\t}\n"]
++ ["\n"]
 @ 4109 1 9fe31bed670de650
 + [[4109, 0, 17], "(char*)", [4109, 17, null]]
 @ 4115 1 bffd35113bdf767b
@@ -847,6 +858,12 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + [[4152, 0, 18], "RELOAD :\t// native port\n"]
 + [[4153, 0, null]]
 + [[4154, 0, 3], [6469, 6, 37], " ", [4154, 3, 17], "Reload", [4154, 35, 38], "\n"]
++ ["\t\t}\n"]
++ ["\t\tbreak;\n"]
++ ["\n"]
++ [[4152, 0, 18], [4152, 23, 29], "WHEEL :\t// native port\n"]
++ [[4153, 0, null]]
++ [[4154, 0, 11], "Whe", [4154, 14, 17], "Open(this);\n"]
 + ["\t\t}\n"]
 + ["\t\tbreak;\n"]
 + ["\n"]
@@ -862,6 +879,14 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + [[4154, 0, 3], "OnKeyUp(VK_F1);\n"]
 + ["\t\t}\n"]
 + ["\t\tbreak;\n"]
++ ["\n"]
+@ 4402 0 -
++ [[4402, 0, 4], "Native port: let", [4402, 27, 32], "go of the wheel's button takes", [3394, 18, 30], "pointed at,\n"]
++ [[4402, 0, 4], "but", [4402, 19, 24], "when", [4789, 6, 16], "menu or", [4402, 31, 34], "cutscene that took the button away.\n"]
++ [[4400, 0, 5], [4209, 7, 29], "WEAPONWHEEL)\n"]
++ [[4404, 0, null]]
++ [[2718, 0, 10], "Wheel.Close", [4346, 6, 33], [1867, 14, 32], " &&", [2588, 27, 47], [4399, 5, 8], [4399, 36, null]]
++ ["\t}\n"]
 + ["\n"]
 @ 4459 0 -
 + [[4459, 0, 3], " Native port: a gamepad's B goes back whe", [4459, 14, 17], "there's someth", [4459, 24, 28], "to go back\n"]
@@ -919,9 +944,21 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + ["}\n"]
 @ 7839 1 a3cfeb4eee47da9b
 + [[7839, 0, 35], "(char*)", [7839, 35, null]]
+@ 8086 0 -
++ ["\n"]
++ [[8087, 0, 4], "Native port: the", [8087, 15, 18], "apon wheel ha", [7337, 8, 21], "to itself.\n"]
++ [[8085, 0, 5], "m_weaponWheel.IsOpen())\n"]
++ ["\t{\n"]
++ [[2718, 0, 10], "Wheel.Draw", [8084, 35, null]]
++ ["\t\t", [8085, 17, null]]
++ ["\t}\n"]
 file ClientShellDLL/RiotClientShell.h b976ed86ab39fb46
+@ 14 0 -
++ [[14, 0, 10], "shogo_weapon_wheel", [14, 28, 31], "\t// native port\n"]
 @ 178 0 -
 + [[177, 0, 23], "char* pText", [177, 36, 91], "\t// port: text not in the string table\n"]
+@ 426 0 -
++ [[426, 0, 9], "Whe", [426, 12, 23], "Whe", [426, 26, 35], "native port\n"]
 file ClientShellDLL/RiotSettings.cpp 64f2e032add858c7
 @ 138 7 c2ef72a30e6f80a1
 + [[136, 0, 4], "Port:", [136, 31, 39], "is always", [136, 51, 56], "High pre", [136, 75, 78], " (the menu no longer offers the\n"]
@@ -1231,5 +1268,6 @@ file Shared/RiotCommandIDs.h 8ef838869b606f74
 @ 34 0 -
 + [[31, 0, 19], "RELOAD", [31, 25, 29], "9\t// native port: reload the clip\n"]
 @ 62 0 -
++ [[61, 0, 19], "WEAPONWHEEL", [61, 28, 31], "3\t// native port: held, choose a weapon from a wheel\n"]
 + [[61, 0, 19], "OBJECTIVES", [61, 28, 31], "5\t// native port: opens", ["ClientShellDLL/RiotClientShell.cpp", 4141, 51, 67], ", as F1 does\n"]
 + [[61, 0, 19], "ZOOM\t\t", [61, 28, 31], "6\t// native port: zooms, as choosing the weapon in hand again does\n"]

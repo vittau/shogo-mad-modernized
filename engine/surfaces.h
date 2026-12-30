@@ -104,6 +104,10 @@ void transformBlit(Surface &dst, const Surface &src, const DFloatPt *origin, int
 void maskedBlit(Surface &dst, const Surface &src, const Surface &mask, const DRect *srcRect, int dx, int dy,
                 uint32_t key);
 void fillRect(Surface &dst, const DRect *rect, uint32_t color);
+// Out of focus and darker (each channel times `light`): halved blurLevels times,
+// then doubled back, with linear filtering.
+void blurDim(Surface &s, float light);
+int blurLevels(int height);
 // Border widths (left, top, right, bottom) of solid `color` around the surface's content.
 DRect borderSize(const Surface &s, uint32_t color);
 

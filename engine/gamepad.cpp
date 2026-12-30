@@ -124,4 +124,26 @@ Gamepad::Output Gamepad::update(const PadState &pad, PadMode mode, double dt, fl
     return out;
 }
 
+bool WheelStick::update(PadState &pad, bool left, bool open, double dt, float *x, float *y)
+{
+    float &px = left ? pad.leftX : pad.rightX, &py = left ? pad.leftY : pad.rightY;
+    *x = px;
+    *y = py;
+    if (open && !m_wasOpen) {
+        m_taken = true;
+        m_moved = false;
+        // Pushed along with the button, it's choosing already.
+        const bool inUse = m_used > 0.2;
+        m_startX = inUse ? px : 0;
+        m_startY = inUse ? py : 0;
+    }
+    m_used = std::hypot(px, py) < kDeadZone ? 0 : m_used + dt;
+    m_wasOpen = open;
+    if (!open && std::hypot(px, py) < kDeadZone) m_taken = false;
+    if (m_taken) px = py = 0;
+    if (!open) return false;
+    m_moved |= std::hypot(*x - m_startX, *y - m_startY) > 0.4f;
+    return m_moved && std::hypot(*x, *y) > 0.5f;
+}
+
 }  // namespace shogo
