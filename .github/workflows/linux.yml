@@ -78,6 +78,7 @@ jobs:
         run: env -u SHOGO_DATA ./build/shogo-engine-tests
 
       - name: Test the renderer (Vulkan, in software)
+        if: success() || failure()
         run: |
           status=0
           xvfb-run -a ./build/shogo-render-compare --out "$RUNNER_TEMP/compare" || status=$?

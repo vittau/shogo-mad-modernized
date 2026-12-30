@@ -1522,8 +1522,17 @@ static void testOldGameDataMove()
     fs::remove_all(root);
     std::string oldHome = getenv("HOME") ? getenv("HOME") : "";
     setenv("HOME", root.c_str(), 1);
+#ifdef __APPLE__
+    const fs::path player = root / "Library" / "Application Support" / "Shogo Recomp" / "Game";
+#else
+    const std::string oldData = getenv("XDG_DATA_HOME") ? getenv("XDG_DATA_HOME") : "";
+    setenv("XDG_DATA_HOME", (root / "data").c_str(), 1);
+    CHECK(shogo::playerDataDir() == (root / "data" / "shogo-recomp" / "Game").string());
+    unsetenv("XDG_DATA_HOME");
+    const fs::path player = root / ".local" / "share" / "shogo-recomp" / "Game";
+#endif
     fs::path old = shogo::playerDataDir(), game = shogo::defaultGameDataDir();
-    CHECK(old == root / "Library" / "Application Support" / "Shogo Recomp" / "Game" && game == root / "Games" / "Shogo");
+    CHECK(old == player && game == root / "Games" / "Shogo");
     auto write = [](const fs::path &p, const std::string &s) {
         fs::create_directories(p.parent_path());
         std::ofstream(p, std::ios::binary) << s;
@@ -1550,7 +1559,7 @@ static void testOldGameDataMove()
     shogo_native_path("Save\\Quick.sav", p, sizeof p);
     CHECK(std::string(p) == (old / "Save" / "Quick.sav").string());
     shogo_native_path("autoexec.cfg", p, sizeof p);
-    CHECK(std::string(p) == (old / "autoexec.cfg").string());
+    CHECK(fs::equivalent(p, old / "AutoExec.cfg"));  // whichever case the file system wants
     shogo_native_path("Saved\\x", p, sizeof p);
     CHECK(std::string(p) == "Saved/x");
     shogo_native_path("Worlds\\save", p, sizeof p);
@@ -1560,6 +1569,9 @@ static void testOldGameDataMove()
     CHECK(shogo::savePath("Save\\Kpalv.sav") == (old / "Save" / "Kpalv.sav").string());
     unsetenv("SHOGO_PLAYER_DIR");
     setenv("HOME", oldHome.c_str(), 1);
+#ifndef __APPLE__
+    if (!oldData.empty()) setenv("XDG_DATA_HOME", oldData.c_str(), 1);
+#endif
     fs::remove_all(root);
 }
 
