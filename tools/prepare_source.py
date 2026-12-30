@@ -4,11 +4,12 @@ modern Clang build on macOS or Linux. The pristine source in third_party/ is nev
 
 Steps, in order:
   1. Copy AppHeaders, Shared, ClientShellDLL, ObjectDLL, ClientRes, ServerRes, Misc.
-  2. CRLF -> LF, and backslashes -> slashes inside #include lines, whose names
-     take the spelling of the file they mean ("dvector.h" is DVector.h), for
-     file systems that tell upper from lower case.
+  2. CRLF -> LF, and backslashes -> slashes inside #include lines.
   3. Apply each patches/*.hpatch (hashed patches, tools/hpatch.py), then any
      patches/*.patch (unified diff, -p1 relative to the copied tree; local only).
+  4. On a file system that tells upper from lower case (Linux), #include names
+     take the spelling of the file they mean ("dvector.h" is DVector.h). So
+     make patches (update_patch.sh) on macOS, or they'd hold those changes too.
 
 Usage: prepare_source.py SRC_DIR PATCH_DIR OUT_DIR
        prepare_source.py SRC_DIR --no-patches OUT_DIR   (baseline for making patches)
@@ -83,8 +84,6 @@ def main():
                         fh.write(data)
                 else:
                     shutil.copyfile(s, t)
-    compat = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'compat', 'include')
-    match_include_case(out, [compat])
     names = sorted(os.listdir(patch_dir)) if os.path.isdir(patch_dir) else []
     if patch_dir == '--no-patches':
         names = []
@@ -102,6 +101,9 @@ def main():
         if r.returncode != 0:
             sys.exit(f'patch {p} failed:\n{r.stdout}{r.stderr}')
     open(stamp, 'w').write('\n'.join(hashed + patches) + '\n')
+    if not os.path.exists(stamp.upper()) or os.environ.get('SHOGO_MATCH_CASE'):
+        compat = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'compat', 'include')
+        match_include_case(out, [compat])
     print(f'prepared {out} ({len(hashed) + len(patches)} patches)')
 
 
