@@ -20,5 +20,5 @@ cat <<'END'
 
 Needs your own copy of Shogo: Mobile Armor Division from GOG or Steam: open the app and import GOG's installer, or the Steam download (the launcher shows how to get it).
 
-Made by Erik Wessel (shogo-recomp.unlocking364@passmail.net). THIS PORT IS NOT MADE BY OR SUPPORTED BY Monolith Productions, or any of its affiliates and subsidiaries.
+Made by Erik Wessel (shogo-recomp.unlocking364@passmail.net), with additional development by Solid07. Linux version by vittau (leoa.jogador-19@icloud.com). THIS PORT IS NOT MADE BY OR SUPPORTED BY Monolith Productions, or any of its affiliates and subsidiaries.
 END

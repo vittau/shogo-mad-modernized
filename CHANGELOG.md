@@ -3,7 +3,10 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
-## Unreleased
+## linux-beta-1
+
+The first Linux version, for the Steam Deck above all. It's a beta: it has been played on
+one Steam Deck (nothing else yet), and not through the whole campaign. Single-player only.
 
 - **Mechs crush what they step on.** Walking or driving a mech over people and small
   parked cars destroys them again. They used to come through it unharmed.

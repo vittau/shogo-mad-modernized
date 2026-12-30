@@ -3,6 +3,11 @@
 This is an early version for 64-bit PCs (x86_64) with a Vulkan graphics driver. The
 Steam Deck has everything it needs. You need your own copy of Shogo, from Steam or GOG.
 
+Get it from the [Releases](https://github.com/vittau/shogo-mad-modernized/releases) page.
+Something wrong? [Open an issue](https://github.com/vittau/shogo-mad-modernized/issues), or
+write to leoa.jogador-19@icloud.com (vittau, who makes the Linux version). The original
+project is Erik Wessel's, with additional development by Solid07.
+
 **THIS PORT IS NOT MADE BY OR SUPPORTED BY Monolith Productions, or any of its affiliates
 and subsidiaries.**
 

@@ -1,4 +1,8 @@
-# Shogo: Mobile Armor Division — native for Mac
+# Shogo: Mobile Armor Division — native for Mac and Linux
+
+> **On a Steam Deck or a Linux PC?** This fork is where the Linux version is made. Get it
+> from [Releases](https://github.com/vittau/shogo-mad-modernized/releases) and follow the
+> [Linux guide](docs/linux.md). The rest of this page is about the Mac.
 
 Play Monolith's 1998 anime mech shooter on a modern Mac. No Windows, no emulator, no
 virtual machine: Shogo runs natively on Apple Silicon, with sharp high-resolution graphics,
@@ -216,6 +220,8 @@ covered in the [developer notes](docs/development.md).
 ## Credits and legal stuff
 
 Main credit goes to https://github.com/eriken/shogo-mad-recomp
+
+Linux version by vittau (leoa.jogador-19@icloud.com).
 
 **THIS PORT IS NOT MADE BY OR SUPPORTED BY Monolith Productions, or any of its affiliates
 and subsidiaries.**
