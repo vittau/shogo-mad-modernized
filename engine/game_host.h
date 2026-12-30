@@ -50,7 +50,8 @@ public:
     void mouseWheel(float notches);
     // The gamepad as it is now (nothing held if there's none), once before each
     // frame. Console variables: GamepadSensitivity, its look speed (1);
-    // JoyInvertY, whether up looks down (0); WheelPointer, what chooses in
+    // GamepadLook, what the right stick turns (0 both ways, 1 sideways only,
+    // 2 up and down only); JoyInvertY, whether up looks down (0); WheelPointer, what chooses in
     // the weapon wheel (0 the right stick, 1 the left one, 2 the mouse).
     void gamepad(const PadState &pad, double dt);
     // True while the game wants mouse look (in a world, input enabled).

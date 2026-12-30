@@ -217,6 +217,11 @@ void GameHost::gamepad(const PadState &now, double dt)
     float wheelX = 0, wheelY = 0;
     const int pointer = int(number("WheelPointer", 0));
     const bool pointing = m_wheelStick.update(pad, pointer == 1, session.wheelOpen() && pointer != 2, dt, &wheelX, &wheelY);
+    // Looking with the stick can be one way only, the other being the
+    // gyroscope's. The weapon wheel still has all of it.
+    const int look = int(number("GamepadLook", 0));
+    if (look == 1) pad.rightY = 0;
+    if (look == 2) pad.rightX = 0;
     const Gamepad::Output out = m_pad.update(pad, mode, dt, sensitivity > 0 ? sensitivity : 1);
     // Only the menus see these keys: they aren't held for commands bound to
     // them, nor taken for the key a menu is waiting for.
@@ -228,7 +233,7 @@ void GameHost::gamepad(const PadState &now, double dt)
         if (input.trackingPad()) input.padPressed(button);
         else if (input.tracking()) clientShell->OnKeyDown(clientShell, 0x1B, 1);  // a menu waiting for a key: never mind
     }
-    input.padHeld(out.buttons, out.commands);
+    input.padHeld(out.buttons, out.commands, dt);
     const int wheel = input.actionId("WeaponWheel");
     if (session.wheelOpen() && input.isCommandOn(wheel)) {
         // Only what the player chose to point with does. A stick goes far

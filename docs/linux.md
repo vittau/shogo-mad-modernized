@@ -33,16 +33,16 @@ The others may send keys and mouse clicks instead of the gamepad's buttons. The 
 | Fire | R2 | Left button |
 | Zoom (weapons with a scope) | L2 | The weapon's number again |
 | Weapon wheel | Hold L1 | |
-| Previous weapon | Tap L1 | [ |
-| Next weapon | R1 | ] |
+| Previous / next weapon | D-pad up / down (previous: tap L1 too) | [ / ] |
 | Jump | A | Space |
 | Double jump (high, in a mech) | X | Z |
 | Crouch | B | C |
 | Vehicle mode (in a mech) | Y | V |
-| Tractor beam | D-pad up | F |
-| Crosshair | D-pad down | X |
+| Tractor beam | R1 | F |
+| Crosshair | L3 | X |
 | Quick save | D-pad left | F6 |
-| Weapons and ammunition | D-pad right | I |
+| Quick load | D-pad right, held for half a second | F7 |
+| Weapons and ammunition | | I |
 | Outside view | R3 | B |
 | Objectives | View | F1 |
 | Menu, skip a movie | Menu | Escape |
@@ -50,10 +50,11 @@ The others may send keys and mouse clicks instead of the gamepad's buttons. The 
 L1, R1, L2 and R2 are LB, RB, LT and RT on an Xbox pad; View and Menu are its Back and
 Start.
 
-**Options > gamepad** changes any of these but the sticks and Menu, and has the look speed
-and inverted looking. Choose an action with A, then press its new button; X leaves it
-without one. Actions with no button to begin with are there too: quick load, each weapon,
-reload, turning around...
+**Options > gamepad** changes any of these but the sticks and Menu. It also has the look
+speed, inverted looking, and whether the right stick looks both ways, only sideways or
+only up and down. Choose an action with A, then press its new button; X leaves it without
+one. Actions with no button to begin with are there too: each weapon, reload, turning
+around...
 
 In menus, the D-pad or left stick moves, A chooses and B goes back.
 
@@ -68,7 +69,8 @@ disturb a stick's choice.
 ### Aiming with the Steam Deck's gyroscope
 
 The game takes the mouse and the gamepad at the same time. In the game's controller
-settings in Steam, keep a gamepad layout and set the gyroscope's behaviour to a mouse.
+settings in Steam, keep a gamepad layout and set the gyroscope's behaviour to a mouse. **Options > gamepad > look stick** can leave one way of
+looking to the gyroscope; the stick still has all of the weapon wheel.
 
 For fine aiming, put **Options > mouse > sensitivity** at its lowest and raise the
 gyroscope's in Steam: each step of the mouse then turns the view by less. Where Steam asks

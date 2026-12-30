@@ -8,6 +8,8 @@
 #ifndef SHOGO_ENGINE_INPUT_H
 #define SHOGO_ENGINE_INPUT_H
 
+#include "engine/gamepad.h"
+
 #include <map>
 #include <string>
 #include <vector>
@@ -19,6 +21,8 @@ public:
     enum Device { Keyboard, Mouse, Pad };
 
     // A console command for the input system. Returns false if it isn't one.
+    // Ours: GamepadDefaults binds the gamepad's usual buttons; GamepadSetUp does
+    // if none are bound, or only the usual ones of an earlier version.
     bool command(const std::vector<std::string> &args);
 
     void keyDown(int dik)
@@ -39,7 +43,7 @@ public:
     // its left stick gives, by the config's names for them; a button pressed
     // while one is tracked; and looking around (radians; not scaled like the
     // mouse).
-    void padHeld(const std::vector<int> &buttons, const std::vector<const char *> &stick);
+    void padHeld(const std::vector<int> &buttons, const std::vector<const char *> &stick, double dt = 0);
     void padPressed(int button)
     {
         if (m_trackPad) m_tracked.push_back({Pad, button});
@@ -116,7 +120,8 @@ private:
         std::string object;  // as written in the config (for scale lines)
     };
     bool pressed(const Binding &b) const;
-    void padDefaults();
+    void padDefaults(bool onlyIfUntouched);
+    static constexpr double kHoldToLoad = 0.5;  // seconds, for a gamepad's quick load
     static bool parseObject(Device dev, const std::string &obj, bool *axis, int *code);
     void setScale(Device dev, const std::string &obj, float scale);
 
@@ -133,6 +138,7 @@ private:
     bool m_buttons[8] = {};
     float m_delta[3] = {};
     std::vector<int> m_padButtons;  // a gamepad's buttons held down
+    double m_padTime[PadButtonCount] = {};  // seconds each has been held
     std::vector<int> m_padStick;    // actions its left stick gives
     float m_look[2] = {};
     float m_wheel = 0;          // part of a notch not yet counted

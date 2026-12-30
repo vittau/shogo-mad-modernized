@@ -1494,6 +1494,30 @@ static void testGamepad()
     CHECK(!input.isCommandOn(6) && input.triggers(Input::Pad).size() == 2);
     input.padHeld({PadA, PadRT}, {});
     CHECK(input.isCommandOn(6) && input.isCommandOn(8));
+    // Set up again, bindings stay as the player left them, unless they're just
+    // an earlier version's.
+    input.command({"rangebind", "##gamepad", "Y", "0", "0", "Fire"});
+    input.command({"GamepadSetUp"});
+    CHECK(input.triggers(Input::Pad).size() == 3);
+    {
+        Input old;
+        const char *names[] = {"Jump", "Duck", "DoubleJump", "VehicleModeToggle", "WeaponWheel", "NextWeapon", "Zoom", "Fire",
+                               "Objectives", "ChaseView", "TractorBeam", "CursorTog", "QuickSave", "ShowOrdinance", "PrevWeapon", "QuickLoad"};
+        const char *buttons[] = {"A", "B", "X", "Y", "L1", "R1", "L2", "R2", "View", "R3", "D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right"};
+        for (int i = 0; i < 16; ++i) old.command({"AddAction", names[i], std::to_string(i)});
+        for (int i = 0; i < 14; ++i) old.command({"rangebind", "##gamepad", buttons[i], "0", "0", names[i]});
+        old.command({"GamepadSetUp"});
+        old.padHeld({PadDown}, {});
+        CHECK(old.isCommandOn(5) && !old.isCommandOn(11));
+        // Quick load waits for its button to be held.
+        for (int i = 0; i < 20; ++i) old.padHeld({PadRight}, {}, 0.02);
+        CHECK(!old.isCommandOn(15));
+        for (int i = 0; i < 10; ++i) old.padHeld({PadRight}, {}, 0.02);
+        CHECK(old.isCommandOn(15));
+        old.padHeld({}, {}, 0.02);
+        old.padHeld({PadRight}, {}, 0.02);
+        CHECK(!old.isCommandOn(15));
+    }
     input.startTrack(false, false, true);
     input.keyDown(57);
     input.padPressed(PadY);

@@ -154,28 +154,48 @@ bool Input::command(const std::vector<std::string> &a)
         m_otherLines.clear();
         return true;
     }
-    if (cmd == "gamepaddefaults") {
-        padDefaults();
+    if (cmd == "gamepaddefaults" || cmd == "gamepadsetup") {
+        padDefaults(cmd == "gamepadsetup");
         return true;
     }
     return false;
 }
 
+namespace {
+struct PadDefault {
+    PadButton button;
+    const char *action;
+};
 // The gamepad's buttons as they come. Reload has none: the original game only
 // reloads by itself, and the weapon can't fire meanwhile.
-void Input::padDefaults()
+const std::vector<PadDefault> kPadDefaults = {
+    {PadA, "Jump"},          {PadB, "Duck"},         {PadX, "DoubleJump"},     {PadY, "VehicleModeToggle"},
+    {PadLB, "WeaponWheel"},  {PadRB, "TractorBeam"}, {PadLT, "Zoom"},          {PadRT, "Fire"},
+    {PadBack, "Objectives"}, {PadL3, "CursorTog"},   {PadR3, "ChaseView"},     {PadUp, "PrevWeapon"},
+    {PadDown, "NextWeapon"}, {PadLeft, "QuickSave"}, {PadRight, "QuickLoad"},
+};
+// As they came before, saved in the autoexec.cfg of whoever played then.
+const std::vector<PadDefault> kOldPadDefaults = {
+    {PadA, "Jump"},          {PadB, "Duck"},        {PadX, "DoubleJump"}, {PadY, "VehicleModeToggle"},
+    {PadLB, "WeaponWheel"},  {PadRB, "NextWeapon"}, {PadLT, "Zoom"},      {PadRT, "Fire"},
+    {PadBack, "Objectives"}, {PadR3, "ChaseView"},  {PadUp, "TractorBeam"}, {PadDown, "CursorTog"},
+    {PadLeft, "QuickSave"},  {PadRight, "ShowOrdinance"},
+};
+}  // namespace
+
+void Input::padDefaults(bool onlyIfUntouched)
 {
-    static const struct {
-        PadButton button;
-        const char *action;
-    } kDefaults[] = {
-        {PadA, "Jump"},           {PadB, "Duck"},          {PadX, "DoubleJump"},     {PadY, "VehicleModeToggle"},
-        {PadLB, "WeaponWheel"},   {PadRB, "NextWeapon"},   {PadLT, "Zoom"},          {PadRT, "Fire"},
-        {PadBack, "Objectives"},  {PadR3, "ChaseView"},    {PadUp, "TractorBeam"},   {PadDown, "CursorTog"},
-        {PadLeft, "QuickSave"},   {PadRight, "ShowOrdinance"},
-    };
+    if (onlyIfUntouched) {
+        size_t bound = 0, old = 0;
+        for (const Binding &b : m_bindings) {
+            if (b.device != Pad) continue;
+            ++bound;
+            for (const PadDefault &d : kOldPadDefaults) old += b.code == d.button && b.action == actionId(d.action);
+        }
+        if (bound != 0 && (bound != old || bound != kOldPadDefaults.size())) return;
+    }
     m_bindings.erase(std::remove_if(m_bindings.begin(), m_bindings.end(), [](const Binding &b) { return b.device == Pad; }), m_bindings.end());
-    for (const auto &d : kDefaults) command({"rangebind", kDeviceNames[Pad], padButtonName(d.button), "0", "0", d.action});
+    for (const PadDefault &d : kPadDefaults) command({"rangebind", kDeviceNames[Pad], padButtonName(d.button), "0", "0", d.action});
 }
 
 namespace {
@@ -314,7 +334,10 @@ bool Input::pressed(const Binding &b) const
     if (b.axis) return false;
     if (b.device == Keyboard) return m_keys[b.code & 255];
     if (b.device == Mouse) return b.code < 8 && m_buttons[b.code];
-    return std::find(m_padButtons.begin(), m_padButtons.end(), b.code) != m_padButtons.end();
+    if (std::find(m_padButtons.begin(), m_padButtons.end(), b.code) == m_padButtons.end()) return false;
+    // Loading asks nothing and loses what's been played since: a button knocked
+    // by accident doesn't do it.
+    return b.action != actionId("QuickLoad") || m_padTime[b.code] >= kHoldToLoad;
 }
 
 bool Input::isCommandOn(int action) const
@@ -339,8 +362,10 @@ std::vector<int> Input::activeCommands() const
     return out;
 }
 
-void Input::padHeld(const std::vector<int> &buttons, const std::vector<const char *> &stick)
+void Input::padHeld(const std::vector<int> &buttons, const std::vector<const char *> &stick, double dt)
 {
+    for (int i = 0; i < PadButtonCount; ++i)
+        m_padTime[i] = std::find(buttons.begin(), buttons.end(), i) == buttons.end() ? 0 : m_padTime[i] + dt;
     m_padButtons = buttons;
     m_padStick.clear();
     for (const char *name : stick)
