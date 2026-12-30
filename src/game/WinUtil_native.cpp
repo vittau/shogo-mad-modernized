@@ -1,5 +1,5 @@
 // Native replacement for ClientShellDLL/WinUtil.cpp (Win32 helpers used by the menus).
-#include "winutil.h"
+#include "WinUtil.h"
 #include "shogo_win32.h"
 #include "basedefs_de.h"
 
