@@ -1,5 +1,7 @@
 #include "engine/gpu_present.h"
 
+#include "engine/gpu_shader.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -10,8 +12,8 @@ GpuPresenter::~GpuPresenter() { shutdown(); }
 bool GpuPresenter::init(SDL_Window *window)
 {
     shutdown();
-    // No shaders yet; ask for the formats the GPU renderer will bring.
-    m_device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB, false, nullptr);
+    // No shaders yet; ask for the format the GPU renderer will bring.
+    m_device = SDL_CreateGPUDevice(kGpuShaderFormat, false, nullptr);
     if (!m_device) return false;
     if (!SDL_ClaimWindowForGPUDevice(m_device, window)) {
         SDL_DestroyGPUDevice(m_device);

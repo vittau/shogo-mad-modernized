@@ -1,6 +1,7 @@
 #include "engine/render_gpu.h"
 
 #include "engine/gpu_screen.h"
+#include "engine/gpu_shader.h"
 
 #include <SDL3/SDL.h>
 
@@ -19,6 +20,7 @@ namespace {
 // keeps the software renderer's projection; depth is nearZ / z, so nearer is
 // larger, cleared to 0 and tested GREATER like the software 1/z buffer, and
 // the near plane is where depth reaches 1.
+// Metal's version; engine/shaders holds the same for Vulkan.
 const char *kShaderMSL = R"(
 #include <metal_stdlib>
 using namespace metal;
@@ -317,11 +319,11 @@ bool GpuBackend::init(SDL_GPUDevice *device, GpuScreen *screen, const GpuSetting
     if (!m_device) {
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;  // SDL's GPU devices need it
         m_ownsDevice = true;
-        m_device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL, false, nullptr);
+        m_device = SDL_CreateGPUDevice(kGpuShaderFormat, false, nullptr);
         if (!m_device) return false;
     }
-    if (!(SDL_GetGPUShaderFormats(m_device) & SDL_GPU_SHADERFORMAT_MSL)) {
-        SDL_SetError("the GPU device doesn't take MSL shaders");
+    if (!(SDL_GetGPUShaderFormats(m_device) & kGpuShaderFormat)) {
+        SDL_SetError("the GPU device doesn't take our shaders");
         return false;
     }
 
@@ -334,18 +336,8 @@ bool GpuBackend::init(SDL_GPUDevice *device, GpuScreen *screen, const GpuSetting
              SDL_GPUTextureSupportsSampleCount(m_device, SDL_GPU_TEXTUREFORMAT_D32_FLOAT, m_samples)))
         m_samples = SDL_GPUSampleCount(int(m_samples) - 1);
 
-    SDL_GPUShaderCreateInfo si{};
-    si.code = reinterpret_cast<const Uint8 *>(kShaderMSL);
-    si.code_size = strlen(kShaderMSL);
-    si.format = SDL_GPU_SHADERFORMAT_MSL;
-    si.entrypoint = "vs_world";
-    si.stage = SDL_GPU_SHADERSTAGE_VERTEX;
-    si.num_uniform_buffers = 1;
-    SDL_GPUShader *vs = SDL_CreateGPUShader(m_device, &si);
-    si.entrypoint = "fs_world";
-    si.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-    si.num_samplers = 3;
-    SDL_GPUShader *fs = SDL_CreateGPUShader(m_device, &si);
+    SDL_GPUShader *vs = makeGpuShader(m_device, kShaderMSL, "vs_world", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
+    SDL_GPUShader *fs = makeGpuShader(m_device, kShaderMSL, "fs_world", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 3);
     if (!vs || !fs) {
         if (vs) SDL_ReleaseGPUShader(m_device, vs);
         if (fs) SDL_ReleaseGPUShader(m_device, fs);
@@ -413,15 +405,8 @@ bool GpuBackend::init(SDL_GPUDevice *device, GpuScreen *screen, const GpuSetting
     if (!ok) return false;
 
     if (m_samples != SDL_GPU_SAMPLECOUNT_1) {
-        si.entrypoint = "vs_full";
-        si.stage = SDL_GPU_SHADERSTAGE_VERTEX;
-        si.num_uniform_buffers = 0;
-        si.num_samplers = 0;
-        vs = SDL_CreateGPUShader(m_device, &si);
-        si.entrypoint = "fs_copy";
-        si.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-        si.num_samplers = 1;
-        fs = SDL_CreateGPUShader(m_device, &si);
+        vs = makeGpuShader(m_device, kShaderMSL, "vs_full", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+        fs = makeGpuShader(m_device, kShaderMSL, "fs_copy", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
         SDL_GPUGraphicsPipelineCreateInfo bp{};
         ct.blend_state = {};
         bp.vertex_shader = vs;

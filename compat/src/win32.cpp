@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <strings.h>
+#include <dirent.h>
+#include <unistd.h>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -17,6 +19,31 @@ static bool isPlayerPath(const char *p)
     if (p[0] == '.' && p[1] == '/') p += 2;
     if (strcasecmp(p, "autoexec.cfg") == 0) return true;
     return strncasecmp(p, "save", 4) == 0 && (p[4] == '\0' || p[4] == '/');
+}
+
+// On a file system that tells upper from lower case, the game's spelling of a
+// name may not be the file's ("save\\quick.sav", "Save/Quick.sav"): each part
+// takes the spelling of what's there, and what isn't there stays as asked for.
+static void matchCase(char *path)
+{
+    for (char *part = path[0] == '/' ? path + 1 : path; *part;) {
+        char *end = strchr(part, '/');
+        const char cut = end ? *end : '\0';
+        if (end) *end = '\0';
+        if (*part && access(path, F_OK) != 0) {
+            std::string dir = part == path ? "." : std::string(path, size_t(part - path));
+            DIR *d = opendir(dir.c_str());
+            for (dirent *e = d ? readdir(d) : nullptr; e; e = readdir(d))
+                if (strcasecmp(e->d_name, part) == 0) {
+                    memcpy(part, e->d_name, strlen(part));  // the same length
+                    break;
+                }
+            if (d) closedir(d);
+        }
+        if (!end) break;
+        *end = cut;
+        part = end + 1;
+    }
 }
 
 extern "C" void shogo_native_path(const char *in, char *out, size_t outSize)
@@ -36,6 +63,7 @@ extern "C" void shogo_native_path(const char *in, char *out, size_t outSize)
         snprintf(out, outSize, "%s/%s", player, rel[0] == '.' && rel[1] == '/' ? rel + 2 : rel);
     else
         snprintf(out, outSize, "%s", rel);
+    matchCase(out);
 }
 
 namespace {

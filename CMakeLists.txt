@@ -32,6 +32,18 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS ON)
 
+# The 1998 code needs Clang's Microsoft extensions, and the stubs its AST dump.
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "Shogo builds with Clang only: CC=clang CXX=clang++ cmake ...")
+endif()
+
+# The game modules' file extension (object.lto.dylib, object.lto.so).
+if(APPLE)
+    set(SHOGO_MODULE_EXT "dylib")
+else()
+    set(SHOGO_MODULE_EXT "so")
+endif()
+
 # Flags shared by everything compiled from Monolith's game code.
 add_library(shogo_game_flags INTERFACE)
 target_include_directories(shogo_game_flags INTERFACE
@@ -67,7 +79,7 @@ list(TRANSFORM SHOGO_OBJECT_SOURCES PREPEND "${SHOGO_PREPARED_DIR}/")
 add_library(shogo_object MODULE ${SHOGO_OBJECT_SOURCES})
 target_include_directories(shogo_object PRIVATE "${SHOGO_PREPARED_DIR}/ObjectDLL")
 target_link_libraries(shogo_object PRIVATE shogo_game_flags shogo_compat)
-set_target_properties(shogo_object PROPERTIES OUTPUT_NAME "object" PREFIX "" SUFFIX ".lto.dylib")
+set_target_properties(shogo_object PROPERTIES OUTPUT_NAME "object" PREFIX "" SUFFIX ".lto.${SHOGO_MODULE_EXT}")
 
 # CSHELL.DLL: client-side game code (HUD, menus, effects, input).
 include(cmake/sources_cshell.cmake)
@@ -86,7 +98,13 @@ list(APPEND SHOGO_CSHELL_SOURCES src/game/NetStart_native.cpp src/game/WinUtil_n
 add_library(shogo_cshell MODULE ${SHOGO_CSHELL_SOURCES})
 target_include_directories(shogo_cshell PRIVATE "${SHOGO_PREPARED_DIR}/ClientShellDLL")
 target_link_libraries(shogo_cshell PRIVATE shogo_game_flags shogo_compat)
-set_target_properties(shogo_cshell PROPERTIES OUTPUT_NAME "cshell" PREFIX "" SUFFIX ".dylib")
+set_target_properties(shogo_cshell PROPERTIES OUTPUT_NAME "cshell" PREFIX "" SUFFIX ".${SHOGO_MODULE_EXT}")
+if(NOT APPLE)
+    # Both modules hold classes of the same names. Each keeps to its own, as on
+    # macOS (and Windows), whatever else is loaded.
+    target_link_options(shogo_object PRIVATE -Wl,-Bsymbolic)
+    target_link_options(shogo_cshell PRIVATE -Wl,-Bsymbolic)
+endif()
 
 # ---------------------------------------------------------------------------
 # Stub engine: logging implementations of every ClientDE/ServerDE entry point,
@@ -117,10 +135,20 @@ add_custom_command(OUTPUT "${SHOGO_STUBS_CPP}"
     COMMENT "Generating engine API stubs"
     VERBATIM)
 
+# Fonts and image files: the system's own on macOS, FreeType and zlib elsewhere.
+if(APPLE)
+    set(SHOGO_PLATFORM_SOURCES engine/fonts_coretext.cpp engine/image_write_imageio.cpp engine/image_read_imageio.cpp)
+    set(SHOGO_PLATFORM_LIBS "-framework CoreFoundation" "-framework CoreGraphics" "-framework CoreText" "-framework ImageIO")
+else()
+    find_package(Freetype REQUIRED)
+    set(SHOGO_PLATFORM_SOURCES engine/fonts_freetype.cpp engine/image_portable.cpp)
+    set(SHOGO_PLATFORM_LIBS Freetype::Freetype ${CMAKE_DL_LIBS})
+endif()
+
 # The engine proper (grows as stubs are replaced with real implementations).
 add_library(shogo_engine STATIC
     engine/rez_file.cpp engine/pe_resources.cpp engine/strings.cpp
-    engine/surfaces.cpp engine/fonts_coretext.cpp engine/image_write_imageio.cpp engine/image_read_imageio.cpp engine/client_api.cpp engine/game_host.cpp
+    engine/surfaces.cpp ${SHOGO_PLATFORM_SOURCES} engine/client_api.cpp engine/game_host.cpp
     engine/world_dat.cpp engine/dtx.cpp engine/render_world.cpp engine/render_software.cpp
     engine/math3d.cpp engine/api_common.cpp engine/messages.cpp engine/objects.cpp engine/server.cpp engine/savegame.cpp engine/client_game.cpp engine/interfaces.cpp engine/input.cpp engine/collision.cpp engine/movement.cpp
     engine/model.cpp
@@ -132,8 +160,7 @@ add_library(shogo_engine STATIC
     engine/stub_support.cpp "${SHOGO_STUBS_CPP}")
 target_include_directories(shogo_engine PUBLIC "${CMAKE_SOURCE_DIR}")
 target_link_libraries(shogo_engine PUBLIC shogo_game_flags shogo_compat
-    "-framework CoreFoundation" "-framework CoreGraphics" "-framework CoreText" "-framework ImageIO"
-    lzma z)
+    ${SHOGO_PLATFORM_LIBS} lzma z)
 
 enable_testing()
 add_executable(shogo-engine-tests engine/tests/engine_tests.cpp)
@@ -143,28 +170,53 @@ file(GLOB SHOGO_TEST_INSTALLER "${CMAKE_SOURCE_DIR}/setup_shogo_*.exe")
 set_tests_properties(engine-tests PROPERTIES ENVIRONMENT
     "SHOGO_DATA=${CMAKE_SOURCE_DIR}/gamedata;SHOGO_INSTALLER=${SHOGO_TEST_INSTALLER}")
 
+# The GPU renderer and screen. macOS compiles their Metal shaders at run time;
+# elsewhere SDL's GPU API runs on Vulkan, with engine/shaders built into the program.
+find_package(SDL3 CONFIG REQUIRED)
+add_library(shogo_gpu STATIC engine/render_gpu.cpp engine/gpu_screen.cpp engine/gpu_present.cpp engine/gpu_shader.cpp)
+target_link_libraries(shogo_gpu PUBLIC shogo_engine SDL3::SDL3)
+if(NOT APPLE)
+    find_program(GLSLANG NAMES glslangValidator glslang REQUIRED)
+    foreach(_shader world.vert world.frag full.vert copy.frag screen.vert screen.frag)
+        string(REPLACE "." "_" _var "spv_${_shader}")
+        set(_out "${CMAKE_BINARY_DIR}/generated/shaders/${_shader}.h")
+        add_custom_command(OUTPUT "${_out}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/generated/shaders"
+            COMMAND "${GLSLANG}" -V --vn "${_var}" -o "${_out}" "${CMAKE_SOURCE_DIR}/engine/shaders/${_shader}"
+            DEPENDS "${CMAKE_SOURCE_DIR}/engine/shaders/${_shader}"
+            COMMENT "Compiling the ${_shader} shader"
+            VERBATIM)
+        target_sources(shogo_gpu PRIVATE "${_out}")
+    endforeach()
+    target_include_directories(shogo_gpu PRIVATE "${CMAKE_BINARY_DIR}/generated")
+endif()
+
 # shogo-probe: loads both game modules against the stub engine and reports
 # which engine calls the game makes during startup.
-find_package(SDL3 CONFIG REQUIRED)
-add_executable(shogo-probe engine/probe_main.cpp engine/render_gpu.cpp engine/gpu_screen.cpp engine/gpu_present.cpp)
+add_executable(shogo-probe engine/probe_main.cpp)
 target_include_directories(shogo-probe PRIVATE "${CMAKE_SOURCE_DIR}")
-target_link_libraries(shogo-probe PRIVATE shogo_engine shogo_compat SDL3::SDL3)
+target_link_libraries(shogo-probe PRIVATE shogo_gpu shogo_engine shogo_compat SDL3::SDL3)
 add_dependencies(shogo-probe shogo_object shogo_cshell)
 
 # shogo: the game in a window.
-find_package(SDL3 CONFIG REQUIRED)
-add_executable(shogo engine/shogo_main.cpp engine/launcher.cpp engine/gpu_present.cpp engine/render_gpu.cpp engine/gpu_screen.cpp)
-enable_language(OBJCXX)
-# Keep Cocoa separate from the game's Windows compatibility headers (BOOL).
-add_library(shogo_display STATIC engine/triple_display.mm)
+add_executable(shogo engine/shogo_main.cpp engine/launcher.cpp)
+if(APPLE)
+    enable_language(OBJCXX)
+    # Keep Cocoa separate from the game's Windows compatibility headers (BOOL).
+    add_library(shogo_display STATIC engine/triple_display.mm)
+    set_property(TARGET shogo_display PROPERTY OBJCXX_STANDARD 17)
+    target_link_libraries(shogo_display PUBLIC "-framework AppKit")
+else()
+    add_library(shogo_display STATIC engine/triple_display_other.cpp)
+endif()
 target_include_directories(shogo_display PRIVATE "${CMAKE_SOURCE_DIR}")
-set_property(TARGET shogo_display PROPERTY OBJCXX_STANDARD 17)
-target_link_libraries(shogo PRIVATE shogo_display "-framework AppKit")
+target_link_libraries(shogo PRIVATE shogo_display)
 target_include_directories(shogo PRIVATE "${CMAKE_SOURCE_DIR}")
-target_link_libraries(shogo PRIVATE shogo_engine shogo_compat SDL3::SDL3)
+target_link_libraries(shogo PRIVATE shogo_gpu shogo_engine shogo_compat SDL3::SDL3)
 target_compile_definitions(shogo PRIVATE SHOGO_RECOMP_VERSION="${PROJECT_VERSION}")
 add_dependencies(shogo shogo_object shogo_cshell)
 
+if(APPLE)
 # Signing: empty (the default) gives an ad-hoc signature, enough to run here;
 # a "Developer ID Application" identity (name or SHA-1, from
 # `security find-identity -v -p codesigning`) signs for release, with the
@@ -181,6 +233,7 @@ add_custom_target(shogo-app ALL
             "${CMAKE_SOURCE_DIR}/assets/AppIcon.icns"
     COMMENT "Assembling Shogo.app"
     VERBATIM)
+endif()
 
 # shogo-worldinfo: parses every world and its textures (format check).
 add_executable(shogo-worldinfo engine/worldinfo_main.cpp)
@@ -190,13 +243,13 @@ target_link_libraries(shogo-worldinfo PRIVATE shogo_engine)
 add_executable(shogo-modelview engine/modelview_main.cpp)
 target_link_libraries(shogo-modelview PRIVATE shogo_engine)
 
-add_executable(shogo-worldview engine/worldview_main.cpp engine/render_gpu.cpp engine/gpu_screen.cpp engine/gpu_present.cpp)
-target_link_libraries(shogo-worldview PRIVATE shogo_engine SDL3::SDL3)
+add_executable(shogo-worldview engine/worldview_main.cpp)
+target_link_libraries(shogo-worldview PRIVATE shogo_gpu shogo_engine SDL3::SDL3)
 
 # shogo-render-compare: the software and GPU backends on a synthetic scene
 # with every polygon feature; fails when they disagree, skips without a GPU.
-add_executable(shogo-render-compare engine/render_compare_main.cpp engine/render_gpu.cpp engine/gpu_screen.cpp engine/gpu_present.cpp)
-target_link_libraries(shogo-render-compare PRIVATE shogo_engine SDL3::SDL3)
+add_executable(shogo-render-compare engine/render_compare_main.cpp)
+target_link_libraries(shogo-render-compare PRIVATE shogo_gpu shogo_engine SDL3::SDL3)
 add_test(NAME render-compare COMMAND shogo-render-compare)
 set_tests_properties(render-compare PROPERTIES SKIP_RETURN_CODE 77)
 

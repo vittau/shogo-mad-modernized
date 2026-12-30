@@ -1,0 +1,93 @@
+# Builds Shogo for Linux (x86_64, for the Steam Deck) and tests what needs no
+# game data, the Vulkan renderer included (on Mesa's software driver).
+#
+# Monolith's game source isn't in this repository (its licence forbids sharing
+# it). The build reads the original release from the Internet Archive's copy of
+# Monolith's own FTP site, checks it, and leaves it on the runner: nothing here
+# uploads or caches it, and the compiler is told not to quote source lines in
+# its messages, as these logs are public.
+name: Linux
+
+on:
+  push:
+    branches: [linux]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SHOGO_SOURCE_URL: https://archive.org/download/ftp.lith.com/ftp.lith.com.zip/ftp.lith.com%2Fpub%2Fshogo%2Fshogsrc22.zip
+  SHOGO_SOURCE_SHA256: 04d2fe73223a829670ea9395468c0bb8097e084ae5c9c10233a693f603f3dacd
+  SDL_VERSION: 3.4.22
+  SDL_SHA256: 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install the tools and libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends clang ninja-build glslang-tools \
+            libfreetype-dev liblzma-dev zlib1g-dev fonts-liberation mesa-vulkan-drivers libvulkan1 xvfb \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgbm-dev libdrm-dev \
+            libpipewire-0.3-dev libpulse-dev libasound2-dev libudev-dev libdbus-1-dev
+
+      - name: SDL3 (cached)
+        id: sdl
+        uses: actions/cache@v4
+        with:
+          path: ~/sdl3
+          key: sdl3-${{ env.SDL_VERSION }}-ubuntu-24.04-1
+
+      - name: Build SDL3
+        if: steps.sdl.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 5 -o sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
+          echo "$SDL_SHA256  sdl.tar.gz" | sha256sum -c -
+          tar xzf sdl.tar.gz
+          cmake -S "SDL3-$SDL_VERSION" -B sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_TESTS=OFF \
+            -DSDL_STATIC=OFF -DCMAKE_INSTALL_PREFIX="$HOME/sdl3"
+          cmake --build sdl-build
+          cmake --install sdl-build
+
+      - name: Fetch the Shogo v2.2 source
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --max-time 300 -o "$RUNNER_TEMP/shogsrc22.zip" "$SHOGO_SOURCE_URL"
+          echo "$SHOGO_SOURCE_SHA256  $RUNNER_TEMP/shogsrc22.zip" | sha256sum -c -
+          mkdir -p third_party/shogsrc22/installer
+          unzip -q "$RUNNER_TEMP/shogsrc22.zip" -d third_party/shogsrc22/installer
+          python3 -I tools/is3extract.py third_party/shogsrc22/installer/data.z third_party/shogsrc22/source > /dev/null
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_PREFIX_PATH="$HOME/sdl3" \
+            -DCMAKE_C_FLAGS=-fno-caret-diagnostics -DCMAKE_CXX_FLAGS=-fno-caret-diagnostics
+
+      - name: Build
+        run: cmake --build build -- -k 0
+
+      - name: Test the engine
+        run: env -u SHOGO_DATA ./build/shogo-engine-tests
+
+      - name: Test the renderer (Vulkan, in software)
+        run: |
+          status=0
+          xvfb-run -a ./build/shogo-render-compare --out "$RUNNER_TEMP/compare" || status=$?
+          [ "$status" != 77 ] || { echo "::error::no Vulkan device: the renderer wasn't tested"; exit 1; }
+          exit $status
+
+      - name: The renderer's pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-compare
+          path: ${{ runner.temp }}/compare_*.png
+          if-no-files-found: ignore

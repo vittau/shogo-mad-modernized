@@ -232,7 +232,15 @@ std::string home()
 
 std::string defaultGameDataDir() { return home() + "/Games/Shogo"; }
 
-std::string playerDataDir() { return home() + "/Library/Application Support/Shogo Recomp/Game"; }
+std::string playerDataDir()
+{
+#ifdef __APPLE__
+    return home() + "/Library/Application Support/Shogo Recomp/Game";
+#else
+    const char *data = getenv("XDG_DATA_HOME");  // where Linux programs keep the user's files
+    return (data && data[0] == '/' ? std::string(data) : home() + "/.local/share") + "/shogo-recomp/Game";
+#endif
+}
 
 bool moveOldGameData(const std::string &dir, std::string *err)
 {

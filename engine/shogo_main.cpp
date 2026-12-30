@@ -18,7 +18,9 @@
 
 #include <algorithm>
 
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #include <unistd.h>
 
 #include <climits>
@@ -87,9 +89,14 @@ int vkFromSDL(SDL_Keycode k)
 // This program's own path (inside Shogo.app: Contents/MacOS/shogo).
 std::string exePath(const char *argv0)
 {
-    char buf[PATH_MAX], real[PATH_MAX];
+    char real[PATH_MAX];
+#ifdef __APPLE__
+    char buf[PATH_MAX];
     uint32_t size = sizeof buf;
     if (_NSGetExecutablePath(buf, &size) == 0 && realpath(buf, real)) return real;
+#else
+    if (realpath("/proc/self/exe", real)) return real;
+#endif
     return argv0;
 }
 
@@ -158,8 +165,13 @@ int main(int argc, char **argv)
     // (Contents/Helpers/Shogo.app), so the Dock tells it from the launcher;
     // the game modules stay next to the launcher's executable.
     std::string modules = dir;
+#ifdef __APPLE__
+    const std::string ext = ".dylib";
     if (access((modules + "cshell.dylib").c_str(), F_OK) != 0) modules = dir + "../../../../MacOS/";
-    std::string objectPath = modules + "object.lto.dylib", cshellPath = modules + "cshell.dylib";
+#else
+    const std::string ext = ".so";
+#endif
+    std::string objectPath = modules + "object.lto" + ext, cshellPath = modules + "cshell" + ext;
     std::vector<std::string> conVars;  // "+name value": console variables, e.g. +runworld Worlds\01_Ambush
     for (int i = 1; i < argc; ++i) {
         if (argv[i][0] == '+' && i + 1 < argc) {

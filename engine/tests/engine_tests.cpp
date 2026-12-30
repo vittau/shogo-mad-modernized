@@ -7,6 +7,7 @@
 #include "engine/fonts.h"
 #include "engine/game_import.h"
 #include "engine/image_read.h"
+#include "engine/image_write.h"
 #include "engine/inno_setup.h"
 #include "engine/dtx.h"
 #include "engine/render_world.h"
@@ -1115,6 +1116,62 @@ static void testFontDraw()
     CHECK(lit > 50);
 }
 
+// What writePNG writes, decodeImageRGBA reads; and icons, by their bitmap's mask.
+static void testImageFiles()
+{
+    const std::string path = (std::filesystem::temp_directory_path() / ("shogo_image_" + std::to_string(getpid()) + ".png")).string();
+    shogo::Surface s(37, 21);
+    for (int y = 0; y < s.height; ++y)
+        for (int x = 0; x < s.width; ++x) s.row(y)[x] = uint32_t(x * 7) << 16 | uint32_t(y * 12) << 8 | uint32_t(x ^ y);
+    CHECK(shogo::writePNG(s, path));
+    std::ifstream in(path, std::ios::binary);
+    std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), {}), rgba;
+    std::filesystem::remove(path);
+    int w = 0, h = 0;
+    CHECK(shogo::decodeImageRGBA(file, w, h, rgba) && w == 37 && h == 21);
+    size_t wrong = 0;
+    for (size_t i = 0; i < s.pixels.size() && i * 4 + 3 < rgba.size(); ++i)
+        wrong += (uint32_t(rgba[i * 4]) << 16 | uint32_t(rgba[i * 4 + 1]) << 8 | rgba[i * 4 + 2]) != s.pixels[i] || rgba[i * 4 + 3] != 255;
+    CHECK(rgba.size() == s.pixels.size() * 4 && wrong == 0);
+
+    // A 16 x 16, 24-bit icon, orange, its top row see-through.
+    std::vector<uint8_t> ico = {0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 24, 0, 0, 0, 0, 0, 22, 0, 0, 0};
+    std::vector<uint8_t> dib = {40, 0, 0, 0, 16, 0, 0, 0, 32, 0, 0, 0, 1, 0, 24, 0};
+    dib.resize(40, 0);
+    for (int i = 0; i < 16 * 16; ++i) dib.insert(dib.end(), {0x00, 0x80, 0xFF});
+    for (int y = 0; y < 16; ++y) dib.insert(dib.end(), {uint8_t(y == 15 ? 0xFF : 0), uint8_t(y == 15 ? 0xFF : 0), 0, 0});
+    ico[14] = uint8_t(dib.size()), ico[15] = uint8_t(dib.size() >> 8);
+    ico.insert(ico.end(), dib.begin(), dib.end());
+    CHECK(shogo::decodeImageRGBA(ico, w, h, rgba) && w == 16 && h == 16);
+    if (rgba.size() == 16 * 16 * 4) {
+#ifndef __APPLE__  // ImageIO doesn't apply this one's mask
+        CHECK(rgba[3] == 0);  // the top row
+#endif
+        const uint8_t *p = &rgba[16 * 4 * 5];
+        CHECK(p[0] == 0xFF && p[1] == 0x80 && p[2] == 0x00 && p[3] == 255);
+    }
+}
+
+// The game's file names find the player's files whatever their case.
+static void testPlayerFileCase()
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("shogo_case_" + std::to_string(getpid()));
+    fs::create_directories(dir / "Save");
+    std::ofstream(dir / "Save" / "Quick.sav") << "x";
+    setenv("SHOGO_PLAYER_DIR", dir.c_str(), 1);
+    char p[1024];
+    for (const char *name : {"Save\\Quick.sav", "save\\quick.sav", "SAVE/QUICK.SAV"}) {
+        shogo_native_path(name, p, sizeof p);
+        CHECK(fs::exists(p));
+    }
+    shogo_native_path("save\\new.sav", p, sizeof p);  // new: in the folder there is
+    std::ofstream(p) << "y";
+    CHECK(fs::exists(dir / "Save" / "new.sav"));
+    unsetenv("SHOGO_PLAYER_DIR");
+    fs::remove_all(dir);
+}
+
 static void testPCX()
 {
     std::vector<uint8_t> d(128, 0);
@@ -1703,6 +1760,8 @@ int main()
     testFormatMessage();
     testFontDraw();
     testPCX();
+    testImageFiles();
+    testPlayerFileCase();
     testBlits();
     testRefCounting();
     testParse();

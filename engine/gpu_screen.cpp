@@ -1,6 +1,7 @@
 #include "engine/gpu_screen.h"
 
 #include "engine/gpu_present.h"
+#include "engine/gpu_shader.h"
 
 #include <SDL3/SDL.h>
 
@@ -17,6 +18,7 @@ namespace {
 // One shader for every 2D operation: the vertex stage covers a destination
 // rect (in pixels), the fragment stage decides each pixel the way the CPU
 // loops in surfaces.cpp do, reading source texels exactly (no filtering).
+// Metal's version; engine/shaders holds the same for Vulkan.
 const char *kShader2D = R"(
 #include <metal_stdlib>
 using namespace metal;
@@ -170,25 +172,15 @@ bool GpuScreen::init(GpuPresenter *presenter)
         if (presenter) return false;
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;
         m_ownsDevice = true;
-        m_device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL, false, nullptr);
+        m_device = SDL_CreateGPUDevice(kGpuShaderFormat, false, nullptr);
         if (!m_device) return false;
     }
-    if (!(SDL_GetGPUShaderFormats(m_device) & SDL_GPU_SHADERFORMAT_MSL)) {
-        SDL_SetError("the GPU device doesn't take MSL shaders");
+    if (!(SDL_GetGPUShaderFormats(m_device) & kGpuShaderFormat)) {
+        SDL_SetError("the GPU device doesn't take our shaders");
         return false;
     }
-    SDL_GPUShaderCreateInfo si{};
-    si.code = reinterpret_cast<const Uint8 *>(kShader2D);
-    si.code_size = strlen(kShader2D);
-    si.format = SDL_GPU_SHADERFORMAT_MSL;
-    si.entrypoint = "vs_2d";
-    si.stage = SDL_GPU_SHADERSTAGE_VERTEX;
-    si.num_uniform_buffers = 1;
-    SDL_GPUShader *vs = SDL_CreateGPUShader(m_device, &si);
-    si.entrypoint = "fs_2d";
-    si.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-    si.num_samplers = 2;
-    SDL_GPUShader *fs = SDL_CreateGPUShader(m_device, &si);
+    SDL_GPUShader *vs = makeGpuShader(m_device, kShader2D, "vs_2d", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
+    SDL_GPUShader *fs = makeGpuShader(m_device, kShader2D, "fs_2d", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 2);
     if (vs && fs) {
         SDL_GPUColorTargetDescription ct{};
         ct.format = kFormat;
