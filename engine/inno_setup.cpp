@@ -1,6 +1,7 @@
 #include "engine/inno_setup.h"
 
-#include <CommonCrypto/CommonDigest.h>
+#include "engine/digest.h"
+
 #include <zlib.h>
 
 #include <algorithm>
@@ -387,15 +388,14 @@ bool InnoSetup::read(uint32_t index, const std::function<bool(const uint8_t *, s
         }
         skip -= n;
     }
-    CC_SHA1_CTX sha;
-    CC_SHA1_Init(&sha);
+    Sha1 sha;
     if (d.callFilter) {  // executables are small: filter the whole file at once
         if (d.size && !get(buf.data(), buf.size())) {
             *err = "the installer's data is damaged";
             return false;
         }
         undoCallFilter(buf.data(), buf.size());
-        CC_SHA1_Update(&sha, buf.data(), CC_LONG(buf.size()));
+        sha.update(buf.data(), buf.size());
         if (!sink(buf.data(), buf.size())) return false;
     } else {
         for (uint64_t left = d.size; left;) {
@@ -404,13 +404,13 @@ bool InnoSetup::read(uint32_t index, const std::function<bool(const uint8_t *, s
                 *err = "the installer's data is damaged";
                 return false;
             }
-            CC_SHA1_Update(&sha, buf.data(), CC_LONG(n));
+            sha.update(buf.data(), n);
             if (!sink(buf.data(), n)) return false;
             left -= n;
         }
     }
     uint8_t digest[20];
-    CC_SHA1_Final(digest, &sha);
+    sha.final(digest);
     if (memcmp(digest, d.sha1, 20) != 0) {
         *err = "the installer's data is damaged (checksum mismatch)";
         return false;
@@ -504,10 +504,7 @@ bool extractGogFile(InnoSetup &setup, const GogFile &file, const std::string &ou
         *err = "can't write " + out;
         return false;
     }
-    CC_MD5_CTX md5;
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    CC_MD5_Init(&md5);
+    Md5 md5;
     std::vector<uint8_t> inflated(1 << 18);
     for (uint32_t part : file.parts) {
         z_stream z{};
@@ -529,7 +526,7 @@ bool extractGogFile(InnoSetup &setup, const GogFile &file, const std::string &ou
                 }
                 ended = r == Z_STREAM_END;
                 size_t got = inflated.size() - z.avail_out;
-                CC_MD5_Update(&md5, inflated.data(), CC_LONG(got));
+                md5.update(inflated.data(), got);
                 if (fwrite(inflated.data(), 1, got, o.get()) != got) {
                     *err = "can't write " + out + " (disk full?)";
                     return false;
@@ -546,8 +543,7 @@ bool extractGogFile(InnoSetup &setup, const GogFile &file, const std::string &ou
         }
     }
     uint8_t digest[16];
-    CC_MD5_Final(digest, &md5);
-#pragma clang diagnostic pop
+    md5.final(digest);
     if (fclose(o.release()) != 0) {
         *err = "can't write " + out + " (disk full?)";
         return false;

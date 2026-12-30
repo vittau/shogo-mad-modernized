@@ -18,6 +18,7 @@ import os, re, shutil, subprocess, sys
 
 DIRS = ['AppHeaders', 'Shared', 'ClientShellDLL', 'ObjectDLL', 'ClientRes', 'ServerRes', 'Misc']
 TEXT_EXT = {'.h', '.c', '.cpp', '.inl', '.rc', '.def'}
+C_HEADERS = {'assert.h', 'ctype.h', 'math.h', 'memory.h', 'stdarg.h', 'stdio.h', 'stdlib.h', 'string.h', 'time.h'}
 INCLUDE_RE = re.compile(r'^(\s*#\s*include\s*[<"])([^>"]+)([>"])', re.M)
 
 
@@ -57,6 +58,8 @@ def match_include_case(out, extra_dirs):
 
             def fix(m):
                 names = [n for n in (spelled(d, m.group(2), listing) for d in dirs) if n]
+                if not names and m.group(2).lower() in C_HEADERS:
+                    names = [m.group(2).lower()]
                 name = m.group(2) if m.group(2) in names or not names else names[0]
                 return m.group(1) + name + m.group(3)
 

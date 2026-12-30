@@ -9,6 +9,7 @@
 #include "engine/image_read.h"
 #include "engine/image_write.h"
 #include "engine/inno_setup.h"
+#include "engine/digest.h"
 #include "engine/dtx.h"
 #include "engine/render_world.h"
 #include "engine/triple_display.h"
@@ -1172,6 +1173,35 @@ static void testPlayerFileCase()
     fs::remove_all(dir);
 }
 
+// The RFCs' own examples, whole and in pieces.
+static void testDigests()
+{
+    auto hex = [](const uint8_t *d, int n) {
+        std::string s;
+        char b[3];
+        for (int i = 0; i < n; ++i) snprintf(b, sizeof b, "%02x", d[i]), s += b;
+        return s;
+    };
+    auto check = [&](auto make, const std::string &text, const char *want) {
+        for (size_t piece : {size_t(1), size_t(7), size_t(1000)}) {
+            auto h = make();
+            for (size_t i = 0; i < text.size(); i += piece) h.update(text.data() + i, std::min(piece, text.size() - i));
+            uint8_t d[32];
+            h.final(d);
+            CHECK(hex(d, h.kSize) == want);
+        }
+    };
+    auto md5 = [] { return shogo::Md5(); };
+    auto sha1 = [] { return shogo::Sha1(); };
+    const std::string digits = "12345678901234567890123456789012345678901234567890123456789012345678901234567890";
+    check(md5, "", "d41d8cd98f00b204e9800998ecf8427e");
+    check(md5, "abc", "900150983cd24fb0d6963f7d28e17f72");
+    check(md5, digits, "57edf4a22be3c955ac49da2e2107b67a");
+    check(sha1, "abc", "a9993e364706816aba3e25717850c26c9cd0d89d");
+    check(sha1, "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "84983e441c3bd26ebaae4aa1f95129e5e54670f1");
+    check(sha1, std::string(1000000, 'a'), "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+}
+
 static void testPCX()
 {
     std::vector<uint8_t> d(128, 0);
@@ -1759,6 +1789,7 @@ int main()
     testTripleProportions();
     testFormatMessage();
     testFontDraw();
+    testDigests();
     testPCX();
     testImageFiles();
     testPlayerFileCase();
