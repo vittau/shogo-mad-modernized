@@ -1,16 +1,43 @@
 # Shogo: Mobile Armor Division — native for Mac and Linux
 
-> **On a Steam Deck or a Linux PC?** This fork is where the Linux version is made. Get it
-> from [Releases](https://github.com/vittau/shogo-mad-modernized/releases) and follow the
-> [Linux guide](docs/linux.md). The rest of this page is about the Mac.
-
-Play Monolith's 1998 anime mech shooter on a modern Mac. No Windows, no emulator, no
-virtual machine: Shogo runs natively on Apple Silicon, with sharp high-resolution graphics,
-full music and sound, and the original campaign from start to finish.
+Play Monolith's 1998 anime mech shooter on a modern Mac, a Linux PC or a Steam Deck. No
+Windows, no emulator, no virtual machine: Shogo runs natively, with sharp high-resolution
+graphics, full music and sound, and the original campaign.
 
 You bring your own copy of the game (from GOG or Steam); this project gives it a new engine to run on.
 
+| Your computer | Where to get it |
+|---|---|
+| **Steam Deck or Linux PC** (x86_64, Vulkan) | [This fork's Releases](https://github.com/vittau/shogo-mad-modernized/releases), then the [Linux guide](docs/linux.md) |
+| **Mac** (Apple Silicon) | [Solid07's Releases](https://github.com/Solid07/shogo-mad-recomp/releases) for V1.1, or [build this fork](#building-it) for the additions below |
+
+This is a fork of [Solid07's version](https://github.com/Solid07/shogo-mad-recomp), which
+builds on [Erik Wessel's original port](https://github.com/eriken/shogo-mad-recomp).
+
 ## What's new
+
+### In this fork — Linux, gamepads, and a weapon wheel
+
+The Linux version is a beta: it has been played on one Steam Deck, and not through the
+whole campaign. Everything but the first item is in the shared code, so a Mac build of
+this fork has it too.
+
+- **Linux and the Steam Deck.** A native version for 64-bit PCs, drawing with Vulkan.
+  The launcher finds the game in your Steam library, or GOG's installer in Downloads.
+- **Gamepads.** Play and use the menus with a gamepad. **Options > gamepad** changes the
+  buttons, the look speed, inverted looking, and which ways the right stick looks.
+- **Weapon wheel.** Hold L1 to choose a weapon from a wheel while the game runs in slow
+  motion behind it.
+- **Field of view on a single screen.** From the original 90° up to 120°, in
+  [Options > Display](#display). The weapon, scopes and cutscenes look the same.
+- **Smoother HUD, menus and text**, enlarged evenly to the screen's resolution instead
+  of in blocks of uneven size.
+- **Mechs crush what they step on.** Walking or driving a mech over people and small
+  parked cars destroys them again.
+- **Music in the fortress**, a level that used to be silent.
+- **Enter and Escape** answer yes and no in the game's questions, as well as Y and N.
+
+The [changelog](CHANGELOG.md) has the details.
 
 ### V1.1 — Enemy AI and visual fixes
 
@@ -49,7 +76,7 @@ To get started, open [Options > Display](#display) and select **Triple monitor**
 
 - **The whole single-player campaign.** All the levels, cutscenes, briefings, weapons and
   mechs, on foot and in the MCA.
-- **Crisp, modern graphics.** Play at your Mac's native resolution in a window or full
+- **Crisp, modern graphics.** Play at your screen's native resolution in a window or full
   screen, with smooth textures and anti-aliased edges, or switch to Original for the
   authentic 1998 look.
 - **The real soundtrack.** Shogo's interactive music, which shifts between calm and
@@ -57,25 +84,45 @@ To get started, open [Options > Display](#display) and select **Triple monitor**
 - **The intro movies** — or skip them, your call.
 - **Saving that just works.** Quick save and quick load, plus the full save/load menus.
 - **Comfortable controls.** WASD and mouse look, always-run, a dedicated reload key, the
-  mouse wheel as a bindable button, and every key rebindable.
+  mouse wheel as a bindable button, gamepads, and every key and nearly every gamepad
+  button rebindable.
 
 ## What you need
 
-- A Mac with Apple Silicon (M1 or newer).
+- One of these:
+  - A Steam Deck, or a 64-bit Linux PC (x86_64) with a Vulkan graphics driver.
+  - A Mac with Apple Silicon (M1 or newer).
 - Shogo from [GOG](https://www.gog.com/game/shogo_mobile_armor_division) or
-  [Steam](https://store.steampowered.com/app/610860). You don't need a PC:
+  [Steam](https://store.steampowered.com/app/610860). You don't need a Windows PC:
   - **GOG:** the Windows installer file (`setup_shogo_-_mobile_armor_division_….exe`),
-    downloaded from your GOG library.
-  - **Steam:** Steam on the Mac won't download Shogo, because it's a Windows game. Valve's
-    command-line tool SteamCMD can, and you can install it with [Homebrew](https://brew.sh).
-    The launcher shows the two commands to run in Terminal and has buttons to copy them.
-
-**Mac only, on purpose.** This project is about making Shogo run as well as possible on
-Apple Silicon Macs, so it uses Metal and other macOS features directly. Windows and Linux
-versions aren't planned, and pull requests adding them won't be merged, but you're welcome
-to fork the project and take it there yourself.
+    downloaded from your GOG library. Don't run it; the launcher reads it.
+  - **Steam on Linux:** install Shogo in Steam as usual.
+  - **Steam on a Mac:** Steam won't download Shogo there, because it's a Windows game.
+    Valve's command-line tool SteamCMD can, and you can install it with
+    [Homebrew](https://brew.sh). The launcher shows the two commands to run in Terminal
+    and has buttons to copy them.
 
 ## Getting started
+
+### On Linux and the Steam Deck
+
+1. **Extract** `Shogo-linux-….tar.gz` from
+   [Releases](https://github.com/vittau/shogo-mad-modernized/releases) somewhere it can
+   stay, like your home folder. On a Steam Deck, do this in Desktop Mode.
+2. **Start `shogo`** in the `Shogo` folder and import your game:
+   - **Import from Steam** finds the copy installed in your Steam library.
+   - **Import from GOG** finds the installer in your Downloads folder.
+3. **Press Play.** For the Steam Deck's Gaming Mode, right-click `shogo` in Desktop Mode
+   and choose **Add to Steam**.
+
+The [Linux guide](docs/linux.md) covers the Steam Deck's controller layout, aiming with
+its gyroscope, and where to find the log for bug reports.
+
+### On a Mac
+
+Get `Shogo.app` from [Solid07's Releases](https://github.com/Solid07/shogo-mad-recomp/releases):
+extract the ZIP and drag Shogo to Applications. This fork has no Mac download yet; to have
+its additions on a Mac, [build it yourself](#building-it).
 
 1. **Open `Shogo.app`.** The launcher appears. The V1.1 ZIP contains an ad hoc signed build
    without Apple notarization. macOS may ask you to confirm before opening it.
@@ -100,18 +147,14 @@ Importing again later (say, after downloading the game again) keeps your saves a
 
 ### Where your files are
 
-| What | Where |
-|---|---|
-| The game (what the import copies) | `~/Games/Shogo` |
-| Your saves and settings (key bindings, display options) | `~/Library/Application Support/Shogo Recomp/Game` |
+| What | Linux | Mac |
+|---|---|---|
+| The game (what the import copies) | `~/Games/Shogo` | `~/Games/Shogo` |
+| Your saves and settings (key bindings, display options) | `~/.local/share/shogo-recomp/Game` | `~/Library/Application Support/Shogo Recomp/Game` |
 
 **Uninstall…** in the launcher removes `~/Games/Shogo` and nothing else. Your saves and
 settings stay where they are, ready for when you import the game again. To remove those
-too, delete the `Shogo Recomp` folder yourself.
-
-> Get `Shogo.app` from the [Releases](https://github.com/Solid07/shogo-mad-recomp/releases)
-> page. Extract the ZIP and drag Shogo to Applications. To build it yourself, see
-> [Building it](#building-it) below.
+too, delete the `shogo-recomp` folder (Linux) or the `Shogo Recomp` folder (Mac) yourself.
 
 ## Settings
 
@@ -143,13 +186,14 @@ Graphics options are in the game under **Options > Display**:
 | **Resolution: Original** | A small window at the game's original resolution, for the classic look |
 | **Resolution: Enhanced / Enhanced 2x** | A bigger window (about half or most of your screen), drawn at full sharpness |
 | **Resolution: Native** | Full screen at your display's full resolution |
-| **Resolution: Triple monitor** | One Metal window across three matching displays |
+| **Resolution: Triple monitor** | One window across three matching displays |
 | **Field of view** | How much you see from side to side, from 90° (the original, and the default) to 120° in 5° steps. The weapon, scopes and cutscenes stay as they are. On a triple monitor it's the total across the three screens, from 145° to 200°, 170° by default. |
 | **Intro movies** | Play or skip the Monolith logo and intro on startup |
 
 Changes apply immediately.
 
-For **Triple monitor**, align three displays of the same size and scaling in one horizontal row
+**Triple monitor** was made for the Mac and hasn't been tried on Linux; these steps
+are for macOS. Align three displays of the same size and scaling in one horizontal row
 in System Settings > Displays. In Desktop & Dock > Mission Control, turn off
 **Displays have separate Spaces**. If you changed that option, log out and back in.
 In Shogo, move right from **Native** to **Triple monitor**, then down to **Field of view**.
@@ -164,27 +208,23 @@ Select **Native** to return to a single display.
 ## Controls
 
 Modern WASD-and-mouse controls out of the box; the original game's keys still work too.
-Every key can be changed in the game's **Options** menu. Gamepads work as well: see
-[their buttons](docs/linux.md#controls).
+Every key can be changed in the game's **Options** menu, and the gamepad's buttons in
+**Options > gamepad**. The [Linux guide](docs/linux.md#controls) has the full gamepad list,
+which is the same on a Mac.
 
-| Action | Key |
-|---|---|
-| Move / strafe | WASD |
-| Look | Mouse |
-| Fire | Left mouse button / Ctrl |
-| Jump | Space |
-| Crouch | C |
-| Tractor beam | F |
-| Pick a weapon | 1–0, or [ and ] for previous / next |
-| Reload | R |
-| Walk (you run by default) | Hold Shift |
-| Quick save / quick load | F6 / F7 |
-| Skip a movie | Escape |
-
-## Linux and the Steam Deck
-
-This fork is about bringing Shogo to Linux, the Steam Deck first. It's early: the
-[Linux guide](docs/linux.md) says how to install and play it.
+| Action | Keyboard and mouse | Gamepad |
+|---|---|---|
+| Move / strafe | WASD | Left stick |
+| Look | Mouse | Right stick |
+| Fire | Left mouse button / Ctrl | R2 |
+| Jump | Space | A |
+| Crouch | C | B |
+| Tractor beam | F | R1 |
+| Pick a weapon | 1–0, or [ and ] for previous / next | Hold L1 for the wheel, or D-pad up / down |
+| Reload | R | No button to begin with |
+| Walk (you run by default) | Hold Shift | Push the stick a little |
+| Quick save / quick load | F6 / F7 | D-pad left / hold D-pad right |
+| Skip a movie | Escape | Menu |
 
 ## What's not there yet
 
@@ -195,31 +235,61 @@ Found a bug? Open an issue and say which level you were on and what happened.
 
 ## Building it
 
-You'll need [Homebrew](https://brew.sh), Xcode's command-line tools, and one extra
-download: Monolith's own released Shogo source code (`shogsrc22.zip`, on ModDB as
-"Shogo Mobile Armor Division Source Code"). Monolith's licence lets Shogo owners use it
-but not share it, so it isn't included here.
-
-```bash
-brew install cmake sdl3
-```
-
-Then, in this folder, unpack the source and build:
+On either system you need Monolith's own released Shogo source code
+(`shogo_sourcecode22.zip`, on ModDB as "Shogo Mobile Armor Division Source Code").
+Monolith's licence lets Shogo owners use it but not share it, so it isn't included here.
+In this folder, unpack it:
 
 ```bash
 mkdir -p third_party/shogsrc22/installer
 unzip shogo_sourcecode22.zip -d third_party/shogsrc22/installer
 python3 -I tools/is3extract.py third_party/shogsrc22/installer/data.z third_party/shogsrc22/source
+```
+
+### Linux
+
+You need Clang (GCC won't do), CMake, Ninja, Python 3, a GLSL compiler
+(`glslangValidator`), SDL3, and the FreeType, liblzma and zlib headers. On Ubuntu or Debian:
+
+```bash
+sudo apt install clang cmake ninja-build python3 unzip glslang-tools \
+  libfreetype-dev liblzma-dev zlib1g-dev fonts-liberation
+```
+
+Install SDL3's development package too, if your distribution has one. Ubuntu 24.04
+doesn't: [build SDL3](https://github.com/libsdl-org/SDL/blob/main/docs/README-linux.md)
+and add `-DCMAKE_PREFIX_PATH=<where you installed it>` to the first command here:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build
+./build/shogo
+```
+
+The [Linux workflow](.github/workflows/linux.yml) builds, tests and packs it on Ubuntu
+24.04, SDL3 included, so it's the reference if something is missing. To make the same kind
+of package as the releases, with SDL3 and the fonts inside, install `patchelf` and run
+`tools/make_linux.sh build <SDL3 folder> Shogo-linux.tar.gz`.
+
+### Mac
+
+You need [Homebrew](https://brew.sh) and Xcode's command-line tools.
+
+```bash
+brew install cmake sdl3
 cmake -S . -B build
 cmake --build build -j
 ```
 
-The finished app is `build/Shogo.app`. Developer tools, tests and how the engine works are
+The finished app is `build/Shogo.app`.
+
+Developer tools, tests and how the engine works are
 covered in the [developer notes](docs/development.md).
 
 ## Credits and legal stuff
 
-Main credit goes to https://github.com/eriken/shogo-mad-recomp
+Main credit goes to Erik Wessel's https://github.com/eriken/shogo-mad-recomp, with
+additional development by [Solid07](https://github.com/Solid07/shogo-mad-recomp).
 
 Linux version by vittau (leoa.jogador-19@icloud.com).
 
