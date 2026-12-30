@@ -36,10 +36,10 @@ vertex VOut vs_2d(uint vid [[vertex_id]], constant RectU &u [[buffer(0)]])
 }
 
 struct Op {
-    int4 a;      // kind, mode, source w, h
+    int4 a;      // kind, mode (+ 8: smooth), source w, h
     uint4 b;     // key, fill, mask w, h
     int4 i0;     // blit/masked: dx, dy, source left, top; scale: dest left, top, w, h
-    int4 i1;     // scale: source left, top, w, h; warp/transform: point count
+    int4 i1;     // blit: source left, top, right, bottom; scale: source left, top, w, h; warp/transform: point count
     float4 f0;   // warp: a, b, c; transform: pivot x, y, cos, sin
     float4 f1;   // warp: d, e, f; transform: scale x, y, half w, h
     float4 add;  // add: rgb / 255
@@ -48,7 +48,7 @@ struct Op {
     float4 sc;   // x, z: screen pixels per target pixel; y, w: down, source pixels per target pixel
 };
 
-constant int kFill = 0, kBlit = 1, kScale = 2, kWarp = 3, kTransform = 4, kMasked = 5, kAdd = 6, kDown = 7;
+constant int kFill = 0, kBlit = 1, kScale = 2, kWarp = 3, kTransform = 4, kMasked = 5, kAdd = 6, kDown = 7, kRing = 8;
 constant int kCopy = 0, kTransparent = 1;
 
 uint pack(float4 c)
@@ -77,6 +77,82 @@ bool covered(constant Op &o, float cx, float cy, int x)
     return x >= int(ceil(xl - 0.5)) && x <= int(floor(xr - 0.5));
 }
 
+// ---- smooth enlarging (mode + 8), for a screen texture larger than the screen
+float cubic(float t)  // Catmull-Rom
+{
+    t = abs(t);
+    return t < 1.0 ? (1.5 * t - 2.5) * t * t + 1.0 : t < 2.0 ? ((-0.5 * t + 2.5) * t - 4.0) * t + 2.0 : 0.0;
+}
+// A source pixel: its colour, and 1 where it shows; all 0 where it's the key.
+float4 keyed(constant Op &o, texture2d<float> src, int2 p)
+{
+    uint s = pack(src.read(uint2(p)));
+    int mode = o.a.y & 7;
+    if (mode != kCopy && same565(s, o.b.x)) return float4(0.0);
+    return float4(mode == 2 ? unpack(o.b.y).rgb : unpack(s).rgb, 1.0);
+}
+// The source around p (in its pixels), of which `up` target pixels show each,
+// keeping to the pixels in `in4` (left, top, right, bottom). Its outline is drawn
+// anew at the target's resolution. The colour comes multiplied by the alpha.
+float4 enlarged(constant Op &o, texture2d<float> src, float2 p, float2 up, int4 in4)
+{
+    float4 sum = float4(0.0);
+    if (min(up.x, up.y) < 0.999) {  // smaller, really: the average of what each pixel covers
+        float2 r = 0.5 / up, lo = p - r, hi = p + r;
+        int2 i0 = int2(floor(lo)), i1 = min(int2(ceil(hi)), i0 + 12);
+        float total = 0.0;
+        for (int y = i0.y; y < i1.y; ++y)
+            for (int x = i0.x; x < i1.x; ++x) {
+                float2 part = min(hi, float2(float(x) + 1.0, float(y) + 1.0)) - max(lo, float2(float(x), float(y)));
+                float w = max(part.x, 0.0) * max(part.y, 0.0);
+                sum += w * keyed(o, src, clamp(int2(x, y), in4.xy, in4.zw - 1));
+                total += w;
+            }
+        return sum / max(total, 1e-6);
+    }
+    float2 c = p - 0.5, base = floor(c), f = c - base;
+    float3 low = float3(1.0), high = float3(0.0);
+    for (int j = -1; j <= 2; ++j)
+        for (int i = -1; i <= 2; ++i) {
+            float4 t = keyed(o, src, clamp(int2(base) + int2(i, j), in4.xy, in4.zw - 1));
+            sum += cubic(float(i) - f.x) * cubic(float(j) - f.y) * t;
+            if (t.a > 0.0 && i >= 0 && i <= 1 && j >= 0 && j <= 1) low = min(low, t.rgb), high = max(high, t.rgb);
+        }
+    float a = clamp((sum.a - 0.5) * max(up.x, up.y) + 0.5, 0.0, 1.0);
+    float3 rgb = sum.rgb / max(sum.a, 0.25);
+    // No ringing: within the nearest pixels' colours.
+    rgb = low.r <= high.r ? clamp(rgb, low, high) : clamp(rgb, 0.0, 1.0);
+    return float4(rgb * a, a);
+}
+
+// Part of a ring: f0 centre, inner and outer radius; f1 the normals of its two
+// straight sides; poly[0] and [1] its colour inside and outside; poly[2].x half
+// the gap left at the sides.
+float4 ringPart(constant Op &o, texture2d<float> src, float2 p)
+{
+    float2 d = p - o.f0.xy;
+    float r = length(d), k = 1.0 / o.sc.x;
+    float edge = min(min(r - o.f0.z, o.f0.w - r), min(dot(d, o.f1.xy), -dot(d, o.f1.zw)) - o.poly[2].x);
+    float4 c = mix(o.poly[0], o.poly[1], clamp((r - o.f0.z) / (o.f0.w - o.f0.z), 0.0, 1.0));
+    float a = c.a * clamp(edge * k + 0.5, 0.0, 1.0);
+    return float4(c.rgb * a, a);
+}
+
+// covered, for a point rather than a pixel.
+bool holds(constant Op &o, texture2d<float> src, float2 p)
+{
+    float xl = 1e30, xr = -1e30;
+    int n = o.i1.x;
+    for (int i = 0; i < n; ++i) {
+        float2 a = corner(o, i), b = corner(o, (i + 1) % n);
+        if ((p.y < a.y) == (p.y < b.y)) continue;
+        float ex = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
+        xl = min(xl, ex);
+        xr = max(xr, ex);
+    }
+    return xl <= xr && p.x >= xl && p.x <= xr;
+}
+
 fragment float4 fs_2d(VOut in [[stage_in]], constant Op &o [[buffer(0)]],
                       texture2d<float> src [[texture(0)]], sampler s0 [[sampler(0)]],
                       texture2d<float> msk [[texture(1)]], sampler s1 [[sampler(1)]])
@@ -88,6 +164,38 @@ fragment float4 fs_2d(VOut in [[stage_in]], constant Op &o [[buffer(0)]],
     if (x < o.rect.x || x >= o.rect.z || y < o.rect.y || y >= o.rect.w) discard_fragment();
     if (kind == kFill) return unpack(o.b.y);
     if (kind == kAdd) return o.add;
+    float2 at = in.pos.xy * o.sc.xz;  // in screen pixels, with their fractions
+    if (kind == kRing) {
+        float4 c = ringPart(o, src, at);
+        if (c.a <= 0.0) discard_fragment();
+        return c;
+    }
+    if ((o.a.y & 8) != 0 && kind != kMasked) {
+        float2 p, up = 1.0 / o.sc.xz;
+        int4 in4 = int4(0, 0, w, h);
+        if (kind == kBlit) {
+            p = at - float2(o.i0.xy) + float2(o.i0.zw);
+            in4 = o.i1;
+        } else if (kind == kScale) {
+            p = float2(o.i1.xy) + (at - float2(o.i0.xy)) * float2(o.i1.zw) / float2(o.i0.zw);
+            up *= float2(o.i0.zw) / float2(o.i1.zw);
+            in4 = int4(o.i1.xy, o.i1.xy + o.i1.zw);
+        } else {
+            if (!holds(o, src, at)) discard_fragment();
+            if (kind == kWarp) {
+                p = float2(dot(o.f0.xy, at) + o.f0.z, dot(o.f1.xy, at) + o.f1.z);
+            } else {
+                float2 r = at - o.f0.xy;
+                p = float2(dot(r, o.f0.zw) / o.f1.x + o.f1.z, dot(r, float2(-o.f0.w, o.f0.z)) / o.f1.y + o.f1.w);
+                up *= abs(o.f1.xy);
+            }
+        }
+        in4.xy = max(in4.xy, int2(0));
+        in4.zw = min(in4.zw, int2(w, h));
+        float4 c = enlarged(o, src, p, up, in4);
+        if (c.a <= 0.0) discard_fragment();
+        return c;
+    }
     int sx = 0, sy = 0;
     if (kind == kBlit || kind == kMasked) {
         sx = x - o.i0.x + o.i0.z;
@@ -120,7 +228,8 @@ fragment float4 fs_2d(VOut in [[stage_in]], constant Op &o [[buffer(0)]],
 }
 )";
 
-enum Kind { kFill, kBlit, kScale, kWarp, kTransform, kMasked, kAdd, kDown };
+enum Kind { kFill, kBlit, kScale, kWarp, kTransform, kMasked, kAdd, kDown, kRing };
+const int kSmooth = 8;  // added to the mode
 
 const SDL_GPUTextureFormat kFormat = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;  // XRGB8888 in memory
 const uint64_t kEvictAfter = 120;                                          // frames unused
@@ -202,6 +311,9 @@ bool GpuScreen::init(GpuPresenter *presenter)
         ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         ct.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
         m_add = SDL_CreateGPUGraphicsPipeline(m_device, &pi);
+        // Over the frame by its alpha, which it's been multiplied by.
+        ct.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        m_over = SDL_CreateGPUGraphicsPipeline(m_device, &pi);
         // The frame times the colour.
         ct.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
         ct.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_COLOR;
@@ -209,7 +321,7 @@ bool GpuScreen::init(GpuPresenter *presenter)
     }
     if (vs) SDL_ReleaseGPUShader(m_device, vs);
     if (fs) SDL_ReleaseGPUShader(m_device, fs);
-    if (!m_copy || !m_add || !m_multiply) return false;
+    if (!m_copy || !m_add || !m_over || !m_multiply) return false;
 
     SDL_GPUSamplerCreateInfo smp{};
     smp.min_filter = smp.mag_filter = SDL_GPU_FILTER_NEAREST;
@@ -239,6 +351,7 @@ GpuScreen::~GpuScreen()
         if (m_sampler) SDL_ReleaseGPUSampler(m_device, m_sampler);
         if (m_copy) SDL_ReleaseGPUGraphicsPipeline(m_device, m_copy);
         if (m_add) SDL_ReleaseGPUGraphicsPipeline(m_device, m_add);
+        if (m_over) SDL_ReleaseGPUGraphicsPipeline(m_device, m_over);
         if (m_multiply) SDL_ReleaseGPUGraphicsPipeline(m_device, m_multiply);
         if (m_ownsDevice) SDL_DestroyGPUDevice(m_device);
     }
@@ -349,12 +462,13 @@ void GpuScreen::sync(Surface &screen)
         }
     }
     if (m_state == State::CPU && m_tex) {
-        if (m_low) {  // up at screen size, then out in blocks
+        if (m_low) {  // up at screen size, then enlarged
             upload(m_low, screen);
             Op op;
             op.a[0] = kBlit;
-            op.a[2] = m_w;
-            op.a[3] = m_h;
+            op.a[1] = smoothing() ? kSmooth : 0;
+            op.a[2] = op.i1[2] = m_w;
+            op.a[3] = op.i1[3] = m_h;
             drawTo(m_tex, DRect{0, 0, m_w, m_h}, op, m_low, m_dummy);
             endPass();
         } else {
@@ -466,6 +580,33 @@ void GpuScreen::add(Surface &screen, const DRect &rect, const uint32_t rgb[3], i
     else draw(screen, clampRect(rect, screen), op, nullptr, nullptr, m_add);
 }
 
+// Makes op smooth if this screen is, and says how it's then drawn.
+SDL_GPUGraphicsPipeline *GpuScreen::blend(Op &op)
+{
+    if (!smoothing()) return nullptr;
+    op.a[1] |= kSmooth;
+    return m_over;
+}
+
+const Surface *GpuScreen::detail(const Surface &s) const
+{
+    return smoothing() && s.detail && s.detailVersion == s.version ? s.detail.get() : nullptr;
+}
+
+void GpuScreen::ringPart(Surface &screen, const RingPart &r)
+{
+    Op op;
+    op.a[0] = kRing;
+    const float f0[4] = {r.x, r.y, r.inner, r.outer};
+    const float f1[4] = {std::cos(r.from), std::sin(r.from), std::cos(r.to), std::sin(r.to)};
+    std::copy(f0, f0 + 4, op.f0);
+    std::copy(f1, f1 + 4, op.f1);
+    std::copy(r.inside, r.inside + 4, op.poly);
+    std::copy(r.outside, r.outside + 4, op.poly + 4);
+    op.poly[8] = r.gap / 2;
+    draw(screen, ringBounds(r, screen), op, nullptr, nullptr, m_over);
+}
+
 void GpuScreen::blurDim(Surface &screen, float light)
 {
     sync(screen);
@@ -519,6 +660,13 @@ void GpuScreen::blit(Surface &screen, const Surface &src, const DRect *srcRect, 
     if (dy < 0) { r.top -= dy; h += dy; dy = 0; }
     w = std::min(w, screen.width - dx);
     h = std::min(h, screen.height - dy);
+    if (w <= 0 || h <= 0) return;
+    if (const Surface *fine = detail(src)) {
+        const int n = Surface::kDetail;
+        const DRect to{dx, dy, dx + w, dy + h}, from{r.left * n, r.top * n, (r.left + w) * n, (r.top + h) * n};
+        scaleBlit(screen, *fine, &to, &from, p);
+        return;
+    }
     Op op;
     op.a[0] = kBlit;
     op.a[1] = modeOf(p);
@@ -528,9 +676,11 @@ void GpuScreen::blit(Surface &screen, const Surface &src, const DRect *srcRect, 
     op.b[1] = p.fill;
     op.i0[0] = dx;
     op.i0[1] = dy;
-    op.i0[2] = r.left;
-    op.i0[3] = r.top;
-    draw(screen, DRect{dx, dy, dx + w, dy + h}, op, &src, nullptr);
+    op.i0[2] = op.i1[0] = r.left;
+    op.i0[3] = op.i1[1] = r.top;
+    op.i1[2] = r.left + w;
+    op.i1[3] = r.top + h;
+    draw(screen, DRect{dx, dy, dx + w, dy + h}, op, &src, nullptr, blend(op));
 }
 
 void GpuScreen::scaleBlit(Surface &screen, const Surface &src, const DRect *dstRect, const DRect *srcRect,
@@ -540,6 +690,12 @@ void GpuScreen::scaleBlit(Surface &screen, const Surface &src, const DRect *dstR
     DRect dr = dstRect ? *dstRect : whole(screen);
     int sw = sr.right - sr.left, sh = sr.bottom - sr.top, dw = dr.right - dr.left, dh = dr.bottom - dr.top;
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
+    if (const Surface *fine = detail(src)) {
+        const int n = Surface::kDetail;
+        const DRect from{sr.left * n, sr.top * n, sr.right * n, sr.bottom * n};
+        scaleBlit(screen, *fine, &dr, &from, p);
+        return;
+    }
     Op op;
     op.a[0] = kScale;
     op.a[1] = modeOf(p);
@@ -555,7 +711,7 @@ void GpuScreen::scaleBlit(Surface &screen, const Surface &src, const DRect *dstR
     op.i1[1] = sr.top;
     op.i1[2] = sw;
     op.i1[3] = sh;
-    draw(screen, clampRect(dr, screen), op, &src, nullptr);
+    draw(screen, clampRect(dr, screen), op, &src, nullptr, blend(op));
 }
 
 namespace {
@@ -601,7 +757,7 @@ void GpuScreen::warpBlit(Surface &screen, const Surface &src, const DWarpPt *pts
         op.poly[2 * i] = pts[i].dest_x;
         op.poly[2 * i + 1] = pts[i].dest_y;
     }
-    draw(screen, polyBounds(op.poly, n, screen), op, &src, nullptr);
+    draw(screen, polyBounds(op.poly, n, screen), op, &src, nullptr, blend(op));
 }
 
 void GpuScreen::transformBlit(Surface &screen, const Surface &src, const DFloatPt *origin, int dx, int dy, float angle,
@@ -628,7 +784,7 @@ void GpuScreen::transformBlit(Surface &screen, const Surface &src, const DFloatP
     const float f0[4] = {px, py, cs, sn}, f1[4] = {sx, sy, hw, hh};
     std::copy(f0, f0 + 4, op.f0);
     std::copy(f1, f1 + 4, op.f1);
-    draw(screen, polyBounds(op.poly, 4, screen), op, &src, nullptr);
+    draw(screen, polyBounds(op.poly, 4, screen), op, &src, nullptr, blend(op));
 }
 
 void GpuScreen::maskedBlit(Surface &screen, const Surface &src, const Surface &mask, const DRect *srcRect, int dx,

@@ -5,10 +5,10 @@ layout(set = 2, binding = 1) uniform sampler2D msk;
 layout(location = 0) out vec4 color;
 
 layout(set = 3, binding = 0, std140) uniform Op {
-    ivec4 a;     // kind, mode, source w, h
+    ivec4 a;     // kind, mode (+ 8: smooth), source w, h
     uvec4 b;     // key, fill, mask w, h
     ivec4 i0;    // blit/masked: dx, dy, source left, top; scale: dest left, top, w, h
-    ivec4 i1;    // scale: source left, top, w, h; warp/transform: point count
+    ivec4 i1;    // blit: source left, top, right, bottom; scale: source left, top, w, h; warp/transform: point count
     vec4 f0;     // warp: a, b, c; transform: pivot x, y, cos, sin
     vec4 f1;     // warp: d, e, f; transform: scale x, y, half w, h
     vec4 add;    // add: rgb / 255
@@ -17,7 +17,7 @@ layout(set = 3, binding = 0, std140) uniform Op {
     vec4 sc;     // x, z: screen pixels per target pixel; y, w: down, source pixels per target pixel
 } o;
 
-const int kFill = 0, kBlit = 1, kScale = 2, kWarp = 3, kTransform = 4, kMasked = 5, kAdd = 6, kDown = 7;
+const int kFill = 0, kBlit = 1, kScale = 2, kWarp = 3, kTransform = 4, kMasked = 5, kAdd = 6, kDown = 7, kRing = 8;
 const int kCopy = 0, kTransparent = 1;
 
 uint pack(vec4 c)
@@ -46,6 +46,82 @@ bool covered(float cy, int x)
     return x >= int(ceil(xl - 0.5)) && x <= int(floor(xr - 0.5));
 }
 
+// ---- smooth enlarging (mode + 8), for a screen texture larger than the screen
+float cubic(float t)  // Catmull-Rom
+{
+    t = abs(t);
+    return t < 1.0 ? (1.5 * t - 2.5) * t * t + 1.0 : t < 2.0 ? ((-0.5 * t + 2.5) * t - 4.0) * t + 2.0 : 0.0;
+}
+// A source pixel: its colour, and 1 where it shows; all 0 where it's the key.
+vec4 keyed(ivec2 p)
+{
+    uint s = pack(texelFetch(src, p, 0));
+    int mode = o.a.y & 7;
+    if (mode != kCopy && same565(s, o.b.x)) return vec4(0.0);
+    return vec4(mode == 2 ? unpack(o.b.y).rgb : unpack(s).rgb, 1.0);
+}
+// The source around p (in its pixels), of which `up` target pixels show each,
+// keeping to the pixels in `in4` (left, top, right, bottom). Its outline is drawn
+// anew at the target's resolution. The colour comes multiplied by the alpha.
+vec4 enlarged(vec2 p, vec2 up, ivec4 in4)
+{
+    vec4 sum = vec4(0.0);
+    if (min(up.x, up.y) < 0.999) {  // smaller, really: the average of what each pixel covers
+        vec2 r = 0.5 / up, lo = p - r, hi = p + r;
+        ivec2 i0 = ivec2(floor(lo)), i1 = min(ivec2(ceil(hi)), i0 + 12);
+        float total = 0.0;
+        for (int y = i0.y; y < i1.y; ++y)
+            for (int x = i0.x; x < i1.x; ++x) {
+                vec2 part = min(hi, vec2(float(x) + 1.0, float(y) + 1.0)) - max(lo, vec2(float(x), float(y)));
+                float w = max(part.x, 0.0) * max(part.y, 0.0);
+                sum += w * keyed(clamp(ivec2(x, y), in4.xy, in4.zw - 1));
+                total += w;
+            }
+        return sum / max(total, 1e-6);
+    }
+    vec2 c = p - 0.5, base = floor(c), f = c - base;
+    vec3 low = vec3(1.0), high = vec3(0.0);
+    for (int j = -1; j <= 2; ++j)
+        for (int i = -1; i <= 2; ++i) {
+            vec4 t = keyed(clamp(ivec2(base) + ivec2(i, j), in4.xy, in4.zw - 1));
+            sum += cubic(float(i) - f.x) * cubic(float(j) - f.y) * t;
+            if (t.a > 0.0 && i >= 0 && i <= 1 && j >= 0 && j <= 1) low = min(low, t.rgb), high = max(high, t.rgb);
+        }
+    float a = clamp((sum.a - 0.5) * max(up.x, up.y) + 0.5, 0.0, 1.0);
+    vec3 rgb = sum.rgb / max(sum.a, 0.25);
+    // No ringing: within the nearest pixels' colours.
+    rgb = low.r <= high.r ? clamp(rgb, low, high) : clamp(rgb, 0.0, 1.0);
+    return vec4(rgb * a, a);
+}
+
+// Part of a ring: f0 centre, inner and outer radius; f1 the normals of its two
+// straight sides; poly[0] and [1] its colour inside and outside; poly[2].x half
+// the gap left at the sides.
+vec4 ringPart(vec2 p)
+{
+    vec2 d = p - o.f0.xy;
+    float r = length(d), k = 1.0 / o.sc.x;
+    float edge = min(min(r - o.f0.z, o.f0.w - r), min(dot(d, o.f1.xy), -dot(d, o.f1.zw)) - o.poly[2].x);
+    vec4 c = mix(o.poly[0], o.poly[1], clamp((r - o.f0.z) / (o.f0.w - o.f0.z), 0.0, 1.0));
+    float a = c.a * clamp(edge * k + 0.5, 0.0, 1.0);
+    return vec4(c.rgb * a, a);
+}
+
+// covered, for a point rather than a pixel.
+bool holds(vec2 p)
+{
+    float xl = 1e30, xr = -1e30;
+    int n = o.i1.x;
+    for (int i = 0; i < n; ++i) {
+        vec2 a = corner(i), b = corner((i + 1) % n);
+        if ((p.y < a.y) == (p.y < b.y)) continue;
+        float ex = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
+        xl = min(xl, ex);
+        xr = max(xr, ex);
+    }
+    return xl <= xr && p.x >= xl && p.x <= xr;
+}
+
 void main()
 {
     int kind = o.a.x, w = o.a.z, h = o.a.w;
@@ -62,6 +138,40 @@ void main()
     }
     if (kind == kAdd) {
         color = o.add;
+        return;
+    }
+    vec2 at = gl_FragCoord.xy * o.sc.xz;  // in screen pixels, with their fractions
+    if (kind == kRing) {
+        vec4 c = ringPart(at);
+        if (c.a <= 0.0) discard;
+        color = c;
+        return;
+    }
+    if ((o.a.y & 8) != 0 && kind != kMasked) {
+        vec2 p, up = 1.0 / o.sc.xz;
+        ivec4 in4 = ivec4(0, 0, w, h);
+        if (kind == kBlit) {
+            p = at - vec2(o.i0.xy) + vec2(o.i0.zw);
+            in4 = o.i1;
+        } else if (kind == kScale) {
+            p = vec2(o.i1.xy) + (at - vec2(o.i0.xy)) * vec2(o.i1.zw) / vec2(o.i0.zw);
+            up *= vec2(o.i0.zw) / vec2(o.i1.zw);
+            in4 = ivec4(o.i1.xy, o.i1.xy + o.i1.zw);
+        } else {
+            if (!holds(at)) discard;
+            if (kind == kWarp) {
+                p = vec2(dot(o.f0.xy, at) + o.f0.z, dot(o.f1.xy, at) + o.f1.z);
+            } else {
+                vec2 r = at - o.f0.xy;
+                p = vec2(dot(r, o.f0.zw) / o.f1.x + o.f1.z, dot(r, vec2(-o.f0.w, o.f0.z)) / o.f1.y + o.f1.w);
+                up *= abs(o.f1.xy);
+            }
+        }
+        in4.xy = max(in4.xy, ivec2(0));
+        in4.zw = min(in4.zw, ivec2(w, h));
+        vec4 c = enlarged(p, up, in4);
+        if (c.a <= 0.0) discard;
+        color = c;
         return;
     }
     int sx = 0, sy = 0;

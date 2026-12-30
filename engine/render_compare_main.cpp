@@ -238,6 +238,7 @@ int main(int argc, char **argv)
         printf("no GPU: skipped\n");
         return 77;
     }
+    screen->setSmooth(false);
     // 0: software, 1: GPU (read back), 2: software + CPU 2D, 3: GPU screen + GPU 2D,
     // 4: the same with the GPU screen at 2.5 times the resolution
     Surface shots[5] = {Surface(640, 480), Surface(640, 480), Surface(640, 480), Surface(640, 480), Surface(640, 480)};
@@ -275,6 +276,39 @@ int main(int argc, char **argv)
         writePNG(blurred[0], (std::string(out) + "_blur_sw.png").c_str());
         writePNG(blurred[1], (std::string(out) + "_blur_gpu.png").c_str());
     }
+    // Rings are the same shapes and colours, with the CPU's or the shader's rounding.
+    Surface rings[2] = {shots[2], shots[2]};
+    screen->present(rings[1]);
+    const RingPart parts[] = {{320, 240, 80, 220, -0.4f, 0.4f, 5, {0.4f, 0.5f, 1, 0.9f}, {0.1f, 0.1f, 0.5f, 0.9f}},
+                              {320, 240, 80, 220, 0.4f, 1.2f, 5, {0.2f, 0.3f, 0.6f, 0.6f}, {0, 0, 0.1f, 0.6f}},
+                              {320, 240, 216, 220, 3.0f, 3.9f, 5, {1, 0.4f, 0, 1}, {1, 0.4f, 0, 1}}};
+    for (const RingPart &part : parts) {
+        ringPart(rings[0], part);
+        screen->ringPart(rings[1], part);
+    }
+    screen->toCPU(rings[1]);
+    // Enlarged smoothly, a soft picture is still the same picture: a disc
+    // with its surroundings see-through, straight and stretched.
+    Surface soft(64, 64), smooth[2] = {Surface(640, 480), Surface(640, 480)};
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x)
+            soft.row(y)[x] = std::hypot(x - 31.5, y - 31.5) > 30 ? 0xFF0000u : uint32_t(x * 3) << 16 | uint32_t(y * 3) << 8 | 0x60u;
+    const BlitParams key{BlitMode::Transparent, 0xFF0000u, 0};
+    const DRect to{200, 40, 520, 300};
+    screen->setScale(3);
+    screen->present(smooth[1]);
+    screen->setSmooth(true);
+    for (Surface &s : smooth) std::fill(s.pixels.begin(), s.pixels.end(), 0x203040u);
+    blit(smooth[0], soft, nullptr, 20, 30, key);
+    scaleBlit(smooth[0], soft, &to, nullptr, key);
+    screen->fill(smooth[1], nullptr, 0x203040u);
+    screen->blit(smooth[1], soft, nullptr, 20, 30, key);
+    screen->scaleBlit(smooth[1], soft, &to, nullptr, key);
+    screen->toCPU(smooth[1]);
+    if (out) {
+        writePNG(rings[1], (std::string(out) + "_rings_gpu.png").c_str());
+        writePNG(smooth[1], (std::string(out) + "_smooth_gpu.png").c_str());
+    }
     if (out) {
         const char *names[5] = {"_sw.png", "_gpu.png", "_screen_sw.png", "_screen_gpu.png", "_screen_gpu_x2.5.png"};
         for (int b = 0; b < 5; ++b) writePNG(shots[b], (std::string(out) + names[b]).c_str());
@@ -286,6 +320,12 @@ int main(int argc, char **argv)
     d = compare(blurred[0], blurred[1]);
     printf("Blur: %.2f%% of pixels differ by more than 8, worst %u\n", d.big, d.worst);
     ok &= d.big <= 0.5;
+    d = compare(rings[0], rings[1]);
+    printf("Rings: %.2f%% of pixels differ by more than 8, worst %u\n", d.big, d.worst);
+    ok &= d.big <= 0.1;
+    d = compare(smooth[0], smooth[1]);
+    printf("Smooth 2D at 3x: %.2f%% of pixels differ by more than 8\n", d.big);
+    ok &= d.big <= 1 && d.differ > 0;
     // On the GPU screen, 2D pixels must be exactly the CPU's, and the rest
     // exactly what the GPU backend drew through a CPU frame.
     size_t drawn2D = 0, wrong2D = 0, wrong3D = 0, wrongScaled = 0;

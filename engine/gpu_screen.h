@@ -8,9 +8,9 @@
 // surfaces.cpp pixel for pixel: same clipping, same nearest source texel,
 // same 565 colour key.
 //
-// The texture can be larger than the screen (setScale): 2D drawing is then
-// worked out per screen pixel and shown as blocks, while the world renderer
-// draws at the texture's full resolution. The CPU copy stays screen-sized.
+// The texture can be larger than the screen (setScale): the world renderer then
+// draws at its full resolution, and 2D drawing is enlarged, smoothly (setSmooth)
+// or worked out per screen pixel and shown as blocks. The CPU copy stays screen-sized.
 #ifndef SHOGO_ENGINE_GPU_SCREEN_H
 #define SHOGO_ENGINE_GPU_SCREEN_H
 
@@ -53,6 +53,7 @@ public:
     void maskedBlit(Surface &screen, const Surface &src, const Surface &mask, const DRect *srcRect, int dx, int dy,
                     uint32_t key) override;
     void blurDim(Surface &screen, float light) override;
+    void ringPart(Surface &screen, const RingPart &part) override;
     void toCPU(Surface &screen) override;
     void cpuWrites(Surface &screen) override;
     void present(Surface &screen) override;
@@ -60,6 +61,7 @@ public:
     // Texture pixels per screen pixel (>= 1), from the next frame on.
     void setScale(float scale) { m_wantScale = scale < 1 ? 1 : scale; }
     float scale() const { return m_scale; }
+    void setSmooth(bool on) { m_smooth = on; }
     // The texture as it is, at its full resolution (screenshots).
     Surface capture(Surface &screen);
 
@@ -98,6 +100,9 @@ private:
     void drawTo(SDL_GPUTexture *target, const DRect &rect, Op &op, SDL_GPUTexture *src,
                 SDL_GPUTexture *mask, SDL_GPUGraphicsPipeline *pipe = nullptr);
     void upload(SDL_GPUTexture *tex, const Surface &s);
+    bool smoothing() const { return m_smooth && m_low; }
+    SDL_GPUGraphicsPipeline *blend(Op &op);
+    const Surface *detail(const Surface &s) const;  // to draw instead of s, if it has one
     void download(SDL_GPUTexture *tex, int w, int h, uint32_t *out);
 
     enum class State { CPU, GPU, Both };  // which copy of the screen is current
@@ -105,7 +110,7 @@ private:
     GpuPresenter *m_presenter = nullptr;
     SDL_GPUDevice *m_device = nullptr;
     bool m_ownsDevice = false;
-    SDL_GPUGraphicsPipeline *m_copy = nullptr, *m_add = nullptr, *m_multiply = nullptr;
+    SDL_GPUGraphicsPipeline *m_copy = nullptr, *m_add = nullptr, *m_multiply = nullptr, *m_over = nullptr;
     SDL_GPUSampler *m_sampler = nullptr;
     SDL_GPUTexture *m_dummy = nullptr;
 
@@ -118,6 +123,7 @@ private:
     uint64_t m_screenId = 0;
     int m_w = 0, m_h = 0, m_tw = 0, m_th = 0;
     float m_scale = 1, m_wantScale = 1;
+    bool m_smooth = true;
     bool m_rescale = false;  // remake the texture at m_scale
     State m_state = State::CPU;
 

@@ -29,6 +29,16 @@ public:
     // Draws text with its top-left at (x, y), clipped to clip (null = whole surface).
     void draw(Surface &dst, const char *text, int x, int y, uint32_t color, const DRect *clip) const;
 
+    // How it was asked for, and the same Surface::kDetail times larger, made the
+    // first time it's needed (client_api.cpp).
+    struct Spec {
+        std::string name;
+        int width = 0, height = 0;
+        bool italic = false, underline = false, bold = false;
+    };
+    std::unique_ptr<Spec> spec;
+    mutable std::unique_ptr<Font> larger;
+
 private:
     Font() = default;
     struct Impl;

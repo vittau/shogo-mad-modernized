@@ -267,6 +267,35 @@ Surface resized(const Surface &s, int w, int h)
 }
 }  // namespace
 
+DRect ringBounds(const RingPart &r, const Surface &dst)
+{
+    return clampRect(DRect{int(std::floor(r.x - r.outer)) - 1, int(std::floor(r.y - r.outer)) - 1, int(std::ceil(r.x + r.outer)) + 1,
+                           int(std::ceil(r.y + r.outer)) + 1}, dst);
+}
+
+void ringPart(Surface &dst, const RingPart &r)
+{
+    const float fx = std::cos(r.from), fy = std::sin(r.from), tx = std::cos(r.to), ty = std::sin(r.to);
+    const DRect box = ringBounds(r, dst);
+    for (int y = box.top; y < box.bottom; ++y)
+        for (int x = box.left; x < box.right; ++x) {
+            const float dx = float(x) + 0.5f - r.x, dy = float(y) + 0.5f - r.y, d = std::hypot(dx, dy);
+            const float side = std::min(dx * fx + dy * fy, -(dx * tx + dy * ty)) - r.gap / 2;
+            const float cover = std::clamp(std::min({d - r.inner, r.outer - d, side}) + 0.5f, 0.0f, 1.0f);
+            if (cover <= 0) continue;
+            const float t = std::clamp((d - r.inner) / (r.outer - r.inner), 0.0f, 1.0f);
+            const float a = (r.inside[3] + (r.outside[3] - r.inside[3]) * t) * cover;
+            uint32_t &p = dst.row(y)[x], out = 0;
+            for (int i = 0; i < 3; ++i) {
+                const int shift = 16 - 8 * i;
+                const float c = (r.inside[i] + (r.outside[i] - r.inside[i]) * t) * 255, old = float((p >> shift) & 255);
+                out |= uint32_t(std::clamp(old + (c - old) * a + 0.5f, 0.0f, 255.0f)) << shift;
+            }
+            p = out;
+        }
+    dst.touch();
+}
+
 int blurLevels(int height)
 {
     int n = 0;

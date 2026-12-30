@@ -1154,6 +1154,14 @@ bool GameSession::command(const std::vector<std::string> &a)
         else blurDim(*ctx->screen, light);
         return true;
     }
+    if (a.size() == 16 && !strcasecmp(a[0].c_str(), "DrawRing")) {
+        float v[15];
+        for (int i = 0; i < 15; ++i) v[i] = float(atof(a[size_t(i) + 1].c_str()));
+        const RingPart part{v[0], v[1], v[2], v[3], v[4], v[5], v[6], {v[7], v[8], v[9], v[10]}, {v[11], v[12], v[13], v[14]}};
+        if (ctx->screenTarget) ctx->screenTarget->ringPart(*ctx->screen, part);
+        else ringPart(*ctx->screen, part);
+        return true;
+    }
     return input.command(a);
 }
 

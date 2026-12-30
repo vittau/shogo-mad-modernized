@@ -174,6 +174,8 @@ int main(int argc, char **argv)
         if (!gpuScreen) return 1;
         auto backend = shogo::makeGpuBackend(gpuScreen->device(), gpuScreen.get(), gpuSettings);
         gpuScreen->setScale(gpuScale);
+        for (const std::string &v : conVars)
+            if (v == "SmoothHUD \"0\"") gpuScreen->setSmooth(false);
         if (!backend) return 1;
         if (gpuReference) {
             gpuDevice = std::move(backend);  // kept alive, not drawn with

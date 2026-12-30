@@ -3,8 +3,10 @@
 #include "ClientRes.h"
 #include "TextHelper.h"
 #include "WeaponStringDefs.h"
+#include "MeleeIcons.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace {
@@ -21,19 +23,32 @@ const int kCommands[] = {COMMAND_ID_WEAPON_1, COMMAND_ID_WEAPON_2, COMMAND_ID_WE
 
 void run(CClientDE *client, const char *command) { client->RunConsoleString(const_cast<char *>(command)); }
 
-// Part of a ring, angles clockwise from the top.
-void drawRingPart(CClientDE *client, HSURFACE screen, HSURFACE pixel, float cx, float cy, float inner, float outer, float from, float to,
-                  HDECOLOR color)
+struct Color {
+    float r, g, b, a;
+};
+
+// Part of a ring, its angles clockwise from the top, blending from one colour
+// at the inner edge to another at the outer (the engine's RingPart).
+void drawRing(CClientDE *client, float cx, float cy, float inner, float outer, float from, float to, float gap, Color inside, Color outside)
 {
-    const int steps = 8;
-    for (int i = 0; i < steps; ++i) {
-        const float a = from + (to - from) * float(i) / steps, b = from + (to - from) * float(i + 1) / steps;
-        DWarpPt p[4] = {{0, 0, cx + std::sin(a) * inner, cy - std::cos(a) * inner},
-                        {1, 0, cx + std::sin(a) * outer, cy - std::cos(a) * outer},
-                        {1, 1, cx + std::sin(b) * outer, cy - std::cos(b) * outer},
-                        {0, 1, cx + std::sin(b) * inner, cy - std::cos(b) * inner}};
-        client->WarpSurfaceToSurfaceSolidColor(screen, pixel, p, 4, client->SetupColor1(1, 0, 1, DFALSE), color);
+    char command[320];
+    snprintf(command, sizeof command, "DrawRing %.3f %.3f %.3f %.3f %.5f %.5f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f", cx, cy, inner,
+             outer, from, to, gap, inside.r, inside.g, inside.b, inside.a, outside.r, outside.g, outside.b, outside.a);
+    run(client, command);
+}
+
+HSURFACE makeMeleeIcon(CClientDE *client, int weapon)
+{
+    for (const MeleeIcon &icon : kMeleeIcons) {
+        if (icon.weapon != weapon) continue;
+        HSURFACE s = client->CreateSurface(kMeleeIconWidth, kMeleeIconHeight);
+        for (int i = 0; s && i < kMeleeIconWidth * kMeleeIconHeight; ++i) {
+            const unsigned p = icon.pixels[i];
+            client->SetPixel(s, i % kMeleeIconWidth, i / kMeleeIconWidth, SETRGB((p >> 16) & 255, (p >> 8) & 255, p & 255));
+        }
+        return s;
     }
+    return nullptr;
 }
 
 }  // namespace
@@ -103,6 +118,7 @@ void CWeaponWheel::makeSlots()
         slot.command = command;
         if (weapon < 0 || !m_shell->GetInventory()->CanDrawGun((DBYTE)(weapon))) continue;
         slot.weapon = weapon;
+        slot.icon = makeMeleeIcon(client, weapon);
         // Two lines, broken at the space nearest the middle.
         const std::string name = GetWeaponString(RiotWeaponId(weapon));
         size_t at = std::string::npos;
@@ -118,7 +134,7 @@ void CWeaponWheel::makeSlots()
 void CWeaponWheel::clearSlots()
 {
     for (Slot &slot : m_slots) {
-        for (HSURFACE s : {slot.name[0], slot.name[1], slot.ammo})
+        for (HSURFACE s : {slot.name[0], slot.name[1], slot.ammo, slot.icon})
             if (s) m_shell->GetClientDE()->DeleteSurface(s);
         slot = Slot();
     }
@@ -138,21 +154,22 @@ void CWeaponWheel::Draw()
     run(client, "BlurScreen 0.6");
 
     const float cx = float(width) / 2, cy = float(height) / 2, outer = float(std::min(width, height)) * 0.46f, inner = outer * 0.36f;
-    const float slice = 2 * kPi / float(m_count), gap = 0.012f;
+    const float slice = 2 * kPi / float(m_count), gap = outer * 0.022f, rim = outer * 0.016f;
     const HDECOLOR key = client->SetupColor1(0, 0, 0, DFALSE), iconKey = client->SetupColor1(1, 0, 0, DFALSE);
-    const HDECOLOR panel = client->SetupColor1(0.03f, 0.05f, 0.16f, DFALSE), empty = client->SetupColor1(0.02f, 0.02f, 0.05f, DFALSE);
-    const HDECOLOR chosen = client->SetupColor1(0.1f, 0.16f, 0.5f, DFALSE), edge = client->SetupColor1(0.2f, 0.3f, 0.75f, DFALSE);
     const HDECOLOR orange = client->SetupColor1(0.98f, 0.317647f, 0, DFALSE), white = client->SetupColor1(1, 1, 1, DFALSE);
-    const HDECOLOR grey = client->SetupColor1(0.4f, 0.4f, 0.45f, DFALSE);
-    HSURFACE pixel = client->CreateSurface(1, 1);
+    const HDECOLOR grey = client->SetupColor1(0.4f, 0.4f, 0.45f, DFALSE), shade = client->SetupColor1(0.01f, 0.01f, 0.03f, DFALSE);
     const int point = pointed();
     for (int i = 0; i < m_count; ++i) {
         const Slot &slot = m_slots[i];
-        const float middle = slice * float(i), from = middle - slice / 2 + gap, to = middle + slice / 2 - gap;
+        const float middle = slice * float(i), from = middle - slice / 2, to = middle + slice / 2;
         const bool have = slot.weapon >= 0, pointed = have && i == point;
-        drawRingPart(client, screen, pixel, cx, cy, inner, outer, from, to, pointed ? chosen : have ? panel : empty);
+        // Lit from the middle of the wheel.
+        const Color lit = pointed ? Color{0.36f, 0.5f, 1, 0.92f} : have ? Color{0.17f, 0.25f, 0.56f, 0.86f} : Color{0.07f, 0.09f, 0.18f, 0.6f};
+        const Color dark = pointed ? Color{0.07f, 0.13f, 0.5f, 0.92f} : have ? Color{0.015f, 0.025f, 0.11f, 0.86f} : Color{0.01f, 0.01f, 0.04f, 0.6f};
+        drawRing(client, cx, cy, inner, outer, from, to, gap, lit, dark);
         if (!have) continue;
-        drawRingPart(client, screen, pixel, cx, cy, outer * 0.985f, outer, from, to, pointed ? orange : edge);
+        const Color edge = pointed ? Color{1, 0.38f, 0.05f, 1} : Color{0.25f, 0.38f, 0.9f, 1};
+        drawRing(client, cx, cy, outer - rim, outer, from, to, gap, edge, edge);
 
         // The picture, the name, the ammunition, one under the other.
         const bool usable = !slot.ammo || m_shell->GetPlayerStats()->GetAmmoCount((DBYTE)(slot.weapon)) > 0;
@@ -166,8 +183,8 @@ void CWeaponWheel::Draw()
             lines[count++] = {s, int(float(w) * scale), int(float(h) * scale)};
             total += lines[count - 1].h;
         };
-        HSURFACE icon = m_shell->GetInventory()->GetGunIcon((DBYTE)(slot.weapon));
-        add(icon, std::max(1.0f, std::floor(float(height) / 400)));
+        HSURFACE icon = slot.icon ? slot.icon : m_shell->GetInventory()->GetGunIcon((DBYTE)(slot.weapon));
+        add(icon, float(height) / 400);
         add(slot.name[0], 1);
         add(slot.name[1], 1);
         add(slot.ammo, 1);
@@ -178,9 +195,11 @@ void CWeaponWheel::Draw()
             const Line &l = lines[n];
             DRect to{x - l.w / 2, y, x - l.w / 2 + l.w, y + l.h};
             if (l.s == icon) client->ScaleSurfaceToSurfaceTransparent(screen, l.s, &to, DNULL, iconKey);
-            else client->DrawSurfaceSolidColor(screen, l.s, DNULL, to.left, to.top, key, l.s == slot.ammo && usable ? white : color);
+            else {
+                client->DrawSurfaceSolidColor(screen, l.s, DNULL, to.left + 1, to.top + 1, key, shade);
+                client->DrawSurfaceSolidColor(screen, l.s, DNULL, to.left, to.top, key, l.s == slot.ammo && usable ? white : color);
+            }
             y += l.h;
         }
     }
-    client->DeleteSurface(pixel);
 }

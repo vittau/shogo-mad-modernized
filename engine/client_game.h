@@ -33,7 +33,8 @@ public:
     // Installs the client game functions (call after installClientAPI).
     void installClient(ClientDE *de, ClientContext *ctx);
     // The console commands that aren't variables: the input system's, and the
-    // weapon wheel's (WeaponWheelSpeed N, BlurScreen LIGHT).
+    // weapon wheel's: WeaponWheelSpeed N, BlurScreen LIGHT, and DrawRing with
+    // the numbers of a RingPart.
     bool command(const std::vector<std::string> &args);
     // Runs the server for dt seconds and delivers its messages to the client shell.
     void update(double dt);

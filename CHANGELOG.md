@@ -15,6 +15,8 @@ players. The Release workflow refuses to publish a version that has no section.
   them.
 - **Weapon wheel.** Hold L1 on a gamepad to choose a weapon from a wheel while the game
   runs in slow motion behind it.
+- **Smoother HUD, menus and text.** They're enlarged evenly to the screen's resolution
+  instead of in blocks of uneven size. `+SmoothHUD 0` brings the blocks back.
 - In a yes/no question, Enter is yes and Escape is no, as well as Y and N.
 
 ## 1.1

@@ -325,6 +325,8 @@ int main(int argc, char **argv)
     //                                   3D at the window's pixel size.
     //                                   4 Triple monitor (TripleFOV controls side coverage).
     //   TextureFilter 1 | 0             smooth (mipmapped) or sharp textures
+    //   SmoothHUD 1 | 0                 the HUD, menus and text enlarged smoothly, or
+    //                                   in blocks
     //   MSAA 4                          samples per pixel: 1, 2, 4 or 8
     //   RenderBackend "metal" | "software"  for tests: Metal puts the screen on
     //                                   the GPU and draws the world and 2D there
@@ -532,6 +534,8 @@ int main(int argc, char **argv)
                                  float(ph) / float(host.client.screen->height));
             }
             gpuScreen->setScale(scale);
+            const auto *smooth = host.session.vars.find("SmoothHUD");
+            gpuScreen->setSmooth(!smooth || smooth->number != 0);
         }
         host.frame(dt > 0.25 ? 0.25 : dt);
         if (audio) {

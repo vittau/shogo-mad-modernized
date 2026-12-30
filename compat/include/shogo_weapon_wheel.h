@@ -22,6 +22,7 @@ private:
         int command = 0;  // COMMAND_ID_WEAPON_...
         int weapon = -1;  // GUN_..., -1 for one the player hasn't got
         HSURFACE name[2] = {}, ammo = nullptr;  // the name's lines
+        HSURFACE icon = nullptr;  // for a weapon the game has no picture of
     };
     CRiotClientShell *m_shell = nullptr;
     Slot m_slots[kMaxSlots];

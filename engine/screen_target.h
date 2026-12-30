@@ -29,6 +29,7 @@ public:
                             int dy, uint32_t key) = 0;
 
     virtual void blurDim(Surface &screen, float light) = 0;
+    virtual void ringPart(Surface &screen, const RingPart &part) = 0;
 
     // Makes screen.pixels current (reading the GPU copy back if needed).
     virtual void toCPU(Surface &screen) = 0;

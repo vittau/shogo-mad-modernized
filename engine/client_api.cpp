@@ -389,7 +389,9 @@ DBOOL drawBitmapToSurface(HSURFACE dst, char *name, DRect *r, int x, int y)
 
 HDEFONT createFont(char *name, int w, int h, DBOOL italic, DBOOL underline, DBOOL bold)
 {
-    return reinterpret_cast<HDEFONT>(Font::create(name ? name : "", w, h, italic, underline, bold).release());
+    std::unique_ptr<Font> f = Font::create(name ? name : "", w, h, italic, underline, bold);
+    if (f) f->spec.reset(new Font::Spec{name ? name : "", w, h ? h : 16, italic != 0, underline != 0, bold != 0});
+    return reinterpret_cast<HDEFONT>(f.release());
 }
 
 void deleteFont(HDEFONT h) { delete toFont(h); }
@@ -407,7 +409,22 @@ HSURFACE createSurfaceFromString(HDEFONT f, HSTRING s, HDECOLOR fore, HDECOLOR b
     Surface surf(w, h);
     fillRect(surf, nullptr, color(back));
     font->draw(surf, text(s), 0, 0, color(fore), nullptr);
-    return newSurface(std::move(surf));
+    HSURFACE out = newSurface(std::move(surf));
+    // Drawn larger as well, for a GPU screen that's shown larger than it is.
+    if (g->screenTarget && font->spec && w * h <= 300000) {
+        const int n = Surface::kDetail;
+        const Font::Spec &a = *font->spec;
+        if (!font->larger) font->larger = Font::create(a.name, a.width * n, a.height * n, a.italic, a.underline, a.bold);
+        if (font->larger) {
+            auto fine = std::make_shared<Surface>(w * n, h * n);
+            fillRect(*fine, nullptr, color(back));
+            font->larger->draw(*fine, text(s), 0, 0, color(fore), nullptr);
+            Surface *made = toSurface(out);
+            made->detail = fine;
+            made->detailVersion = made->version;
+        }
+    }
+    return out;
 }
 
 void drawStringToSurface(HSURFACE dst, HDEFONT f, HSTRING s, DRect *r, HDECOLOR fore, HDECOLOR back)

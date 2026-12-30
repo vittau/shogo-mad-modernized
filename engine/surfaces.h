@@ -10,6 +10,7 @@
 #include "engine/api.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -30,6 +31,11 @@ struct Surface {
     // every change to the pixels, so GPU copies know when they're stale.
     uint64_t id = nextSurfaceId();
     uint64_t version = 0;
+    // The same picture drawn kDetail times larger (text), good while version is
+    // detailVersion: for a screen shown larger than it is.
+    static constexpr int kDetail = 4;
+    std::shared_ptr<const Surface> detail;
+    uint64_t detailVersion = 0;
 
     Surface(int w, int h) : width(w), height(h), pixels(size_t(w) * size_t(h), 0) {}
     Surface(const Surface &o) { *this = o; }
@@ -61,6 +67,7 @@ private:
         optimizedKey = key;
         id = nextSurfaceId();
         version = 0;
+        detail = nullptr;
     }
 };
 
@@ -108,6 +115,15 @@ void fillRect(Surface &dst, const DRect *rect, uint32_t color);
 // then doubled back, with linear filtering.
 void blurDim(Surface &s, float light);
 int blurLevels(int height);
+// Part of a ring (the weapon wheel), with soft edges.
+struct RingPart {
+    float x, y, inner, outer;  // the centre and the radii
+    float from, to;            // clockwise from the top, less than half a turn
+    float gap;                 // left free between this part and the next, half on each side
+    float inside[4], outside[4];  // colour (0..1, and alpha) at the inner and outer edge
+};
+void ringPart(Surface &dst, const RingPart &part);
+DRect ringBounds(const RingPart &part, const Surface &dst);
 // Border widths (left, top, right, bottom) of solid `color` around the surface's content.
 DRect borderSize(const Surface &s, uint32_t color);
 
