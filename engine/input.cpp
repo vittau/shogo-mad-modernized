@@ -1,5 +1,7 @@
 #include "engine/input.h"
 
+#include "engine/gamepad.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -15,12 +17,26 @@ std::string lower(std::string s)
     for (char &c : s) c = (char)tolower((unsigned char)c);
     return s;
 }
-bool isDevice(const std::string &s, const char *name) { return lower(s) == name; }
+// Input::Device by name in the configs; false if it isn't one we read.
+const char *const kDeviceNames[] = {"##keyboard", "##mouse", "##gamepad"};
+bool parseDevice(const std::string &s, Input::Device *dev)
+{
+    for (int i = 0; i < 3; ++i)
+        if (lower(s) == kDeviceNames[i]) {
+            *dev = Input::Device(i);
+            return true;
+        }
+    return false;
+}
 }  // namespace
 
 bool Input::parseObject(Device dev, const std::string &obj, bool *axis, int *code)
 {
     *axis = false;
+    if (dev == Pad) {
+        *code = padButton(obj);
+        return *code >= 0;
+    }
     if (obj.size() > 2 && obj[0] == '#' && obj[1] == '#') {
         *code = atoi(obj.c_str() + 2);
         return true;
@@ -82,13 +98,15 @@ bool Input::command(const std::vector<std::string> &a)
     }
     if (cmd == "enabledevice") return true;
     if ((cmd == "rangebind" || cmd == "bind") && a.size() >= 4) {
-        Device dev = isDevice(a[1], "##mouse") ? Mouse : Keyboard;
         if (a[1].empty()) return true;  // a device GetDeviceName didn't name
+        Device dev = Keyboard;
+        const bool known = parseDevice(a[1], &dev);
         Binding b;
         b.device = dev;
         b.object = a[2];
-        bool parsed = (isDevice(a[1], "##mouse") || isDevice(a[1], "##keyboard")) && parseObject(dev, a[2], &b.axis, &b.code);
+        bool parsed = known && parseObject(dev, a[2], &b.axis, &b.code);
         if (parsed && dev == Keyboard) b.object = "##" + std::to_string(b.code);  // key names are written as scan codes
+        if (parsed && dev == Pad) b.object = padButtonName(b.code);
         if (!parsed) {
             // Joysticks, and keys by name ("1"): not read yet, but kept for
             // autoexec.cfg; the last binding of each object wins.
@@ -115,18 +133,18 @@ bool Input::command(const std::vector<std::string> &a)
         return true;
     }
     if ((cmd == "unbind" || cmd == "rangeunbind") && a.size() >= 3) {
-        Device dev = isDevice(a[1], "##mouse") ? Mouse : Keyboard;
+        Device dev = Keyboard;
         bool axis = false;
         int code = 0;
-        if (parseObject(dev, a[2], &axis, &code))
+        if (parseDevice(a[1], &dev) && parseObject(dev, a[2], &axis, &code))
             m_bindings.erase(std::remove_if(m_bindings.begin(), m_bindings.end(),
                                             [&](const Binding &o) { return o.device == dev && o.axis == axis && o.code == code; }),
                              m_bindings.end());
         return true;
     }
     if (cmd == "scale" && a.size() >= 4) {
-        if (isDevice(a[1], "##mouse") || isDevice(a[1], "##keyboard"))
-            setScale(isDevice(a[1], "##mouse") ? Mouse : Keyboard, a[2], (float)atof(a[3].c_str()));
+        if (Device dev; parseDevice(a[1], &dev))
+            setScale(dev, a[2], (float)atof(a[3].c_str()));
         else
             m_otherLines.push_back(a);
         return true;
@@ -136,7 +154,28 @@ bool Input::command(const std::vector<std::string> &a)
         m_otherLines.clear();
         return true;
     }
+    if (cmd == "gamepaddefaults") {
+        padDefaults();
+        return true;
+    }
     return false;
+}
+
+// The gamepad's buttons as they come. Reload has none: the original game only
+// reloads by itself, and the weapon can't fire meanwhile.
+void Input::padDefaults()
+{
+    static const struct {
+        PadButton button;
+        const char *action;
+    } kDefaults[] = {
+        {PadA, "Jump"},           {PadB, "Duck"},          {PadX, "DoubleJump"},     {PadY, "VehicleModeToggle"},
+        {PadLB, "PrevWeapon"},    {PadRB, "NextWeapon"},   {PadLT, "Zoom"},          {PadRT, "Fire"},
+        {PadBack, "Objectives"},  {PadR3, "ChaseView"},    {PadUp, "TractorBeam"},   {PadDown, "CursorTog"},
+        {PadLeft, "QuickSave"},   {PadRight, "ShowOrdinance"},
+    };
+    m_bindings.erase(std::remove_if(m_bindings.begin(), m_bindings.end(), [](const Binding &b) { return b.device == Pad; }), m_bindings.end());
+    for (const auto &d : kDefaults) command({"rangebind", kDeviceNames[Pad], padButtonName(d.button), "0", "0", d.action});
 }
 
 namespace {
@@ -155,8 +194,8 @@ std::string Input::configLines() const
         out += "AddAction " + name + buf;
         nameOf[id] = name;
     }
-    for (Device dev : {Keyboard, Mouse}) {
-        const char *devName = dev == Keyboard ? "##keyboard" : "##mouse";
+    for (Device dev : {Keyboard, Mouse, Pad}) {
+        const char *devName = kDeviceNames[dev];
         out += std::string("enabledevice ") + quoted(devName) + "\n";
         // One rangebind per object, with every action bound to it, in the
         // order the objects were bound.
@@ -237,7 +276,7 @@ std::string Input::mouseObjectName(bool axis, int code)
     return "Button " + std::to_string(code);
 }
 
-std::vector<Input::Trigger> Input::triggers(bool mouse) const
+std::vector<Input::Trigger> Input::triggers(Device device) const
 {
     std::map<int, std::string> nameOf;
     for (const auto &[key, id] : m_actions) {
@@ -246,7 +285,7 @@ std::vector<Input::Trigger> Input::triggers(bool mouse) const
     }
     std::vector<Trigger> out;
     for (const Binding &b : m_bindings) {
-        if ((b.device == Mouse) != mouse) continue;
+        if (b.device != device) continue;
         Trigger *t = nullptr;
         for (Trigger &o : out)
             if (o.axis == b.axis && o.code == b.code) t = &o;
@@ -255,9 +294,9 @@ std::vector<Input::Trigger> Input::triggers(bool mouse) const
             t = &out.back();
             t->axis = b.axis;
             t->code = b.code;
-            t->name = mouse ? mouseObjectName(b.axis, b.code) : keyName(b.code);
+            t->name = device == Mouse ? mouseObjectName(b.axis, b.code) : device == Pad ? padButtonName(b.code) : keyName(b.code);
             if (t->name.empty()) t->name = "##" + std::to_string(b.code);
-            if (mouse && b.axis && m_axisScale.count(b.code)) t->scale = m_axisScale.at(b.code);
+            if (device == Mouse && b.axis && m_axisScale.count(b.code)) t->scale = m_axisScale.at(b.code);
         }
         t->actions.push_back({b.action, nameOf.count(b.action) ? nameOf[b.action] : std::string()});
     }
@@ -270,14 +309,20 @@ int Input::actionId(const std::string &name) const
     return it == m_actions.end() ? INT32_MIN : it->second;
 }
 
+bool Input::pressed(const Binding &b) const
+{
+    if (b.axis) return false;
+    if (b.device == Keyboard) return m_keys[b.code & 255];
+    if (b.device == Mouse) return b.code < 8 && m_buttons[b.code];
+    return std::find(m_padButtons.begin(), m_padButtons.end(), b.code) != m_padButtons.end();
+}
+
 bool Input::isCommandOn(int action) const
 {
     if (!enabled) return false;
-    if (std::find(m_pad.begin(), m_pad.end(), action) != m_pad.end()) return true;
-    for (const Binding &b : m_bindings) {
-        if (b.action != action || b.axis) continue;
-        if (b.device == Keyboard ? m_keys[b.code & 255] : (b.code < 8 && m_buttons[b.code])) return true;
-    }
+    if (std::find(m_padStick.begin(), m_padStick.end(), action) != m_padStick.end()) return true;
+    for (const Binding &b : m_bindings)
+        if (b.action == action && pressed(b)) return true;
     return false;
 }
 
@@ -286,20 +331,20 @@ std::vector<int> Input::activeCommands() const
     std::vector<int> out;
     if (!enabled) return out;
     for (const Binding &b : m_bindings) {
-        if (b.axis || b.action < 0) continue;
-        bool on = b.device == Keyboard ? m_keys[b.code & 255] : (b.code < 8 && m_buttons[b.code]);
-        if (on && std::find(out.begin(), out.end(), b.action) == out.end()) out.push_back(b.action);
+        if (b.action < 0 || !pressed(b)) continue;
+        if (std::find(out.begin(), out.end(), b.action) == out.end()) out.push_back(b.action);
     }
-    for (int action : m_pad)
+    for (int action : m_padStick)
         if (std::find(out.begin(), out.end(), action) == out.end()) out.push_back(action);
     return out;
 }
 
-void Input::padCommands(const std::vector<const char *> &names)
+void Input::padHeld(const std::vector<int> &buttons, const std::vector<const char *> &stick)
 {
-    m_pad.clear();
-    for (const char *name : names)
-        if (int id = actionId(name); id != INT32_MIN && id >= 0) m_pad.push_back(id);
+    m_padButtons = buttons;
+    m_padStick.clear();
+    for (const char *name : stick)
+        if (int id = actionId(name); id != INT32_MIN && id >= 0) m_padStick.push_back(id);
 }
 
 void Input::axisOffsets(float *offsets)
@@ -326,7 +371,7 @@ void Input::mouseWheel(float notches)
     while (m_wheel >= 1 || m_wheel <= -1) {
         const int dir = m_wheel > 0 ? 0 : 1;
         m_wheel -= dir == 0 ? 1.0f : -1.0f;
-        if (m_trackMouse) m_tracked.push_back({true, dir == 0 ? kWheelUp : kWheelDown});
+        if (m_trackMouse) m_tracked.push_back({Mouse, dir == 0 ? kWheelUp : kWheelDown});
         m_wheelWaiting[dir] = std::min(m_wheelWaiting[dir] + 1, 4);  // a fast spin doesn't queue up seconds of presses
     }
 }
@@ -349,7 +394,8 @@ void Input::clear()
     memset(m_keys, 0, sizeof(m_keys));
     memset(m_buttons, 0, sizeof(m_buttons));
     m_delta[0] = m_delta[1] = m_delta[2] = 0;
-    m_pad.clear();
+    m_padButtons.clear();
+    m_padStick.clear();
     m_look[0] = m_look[1] = 0;
     m_wheel = 0;
     m_wheelWaiting[0] = m_wheelWaiting[1] = 0;

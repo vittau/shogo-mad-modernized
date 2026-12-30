@@ -49,7 +49,8 @@ public:
     void mouseButton(int button, bool down);
     void mouseWheel(float notches);
     // The gamepad as it is now (nothing held if there's none), once before each
-    // frame. Its look speed: console variable GamepadSensitivity (1).
+    // frame. Console variables: GamepadSensitivity, its look speed (1), and
+    // JoyInvertY, whether up looks down (0).
     void gamepad(const PadState &pad, double dt);
     // True while the game wants mouse look (in a world, input enabled).
     bool wantsMouseCapture() const;

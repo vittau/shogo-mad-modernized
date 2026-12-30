@@ -205,14 +205,28 @@ void GameHost::mouseButton(int button, bool down) { session.input.mouseButton(bu
 void GameHost::mouseWheel(float notches) { session.input.mouseWheel(notches); }
 void GameHost::gamepad(const PadState &pad, double dt)
 {
-    const auto *v = session.vars.find("GamepadSensitivity");
-    Gamepad::Output out = m_pad.update(pad, wantsMouseCapture(), dt, v && v->number > 0 ? v->number : 1.0f);
+    Input &input = session.input;
+    auto number = [&](const char *name, float otherwise) {
+        const auto *v = session.vars.find(name);
+        return v ? v->number : otherwise;
+    };
+    const float sensitivity = number("GamepadSensitivity", 1);
+    const PadMode mode = input.tracking() ? PadMode::Bind : wantsMouseCapture() ? PadMode::Play : PadMode::Menus;
+    const Gamepad::Output out = m_pad.update(pad, mode, dt, sensitivity > 0 ? sensitivity : 1);
+    // Only the menus see these keys: they aren't held for commands bound to
+    // them, nor taken for the key a menu is waiting for.
     for (const auto &[vk, down] : out.keys) {
-        if (down) keyDown(vk, down);
-        else keyUp(vk);
+        if (down) clientShell->OnKeyDown(clientShell, vk, down);
+        else clientShell->OnKeyUp(clientShell, vk);
     }
-    session.input.padCommands(out.commands);
-    session.input.look(out.yaw, out.pitch);
+    for (int button : out.pressed) {
+        if (input.trackingPad()) input.padPressed(button);
+        else if (input.tracking()) clientShell->OnKeyDown(clientShell, 0x1B, 1);  // a menu waiting for a key: never mind
+    }
+    input.padHeld(out.buttons, out.commands);
+    // The game turns the mouse's and the stick's way of looking over together.
+    const bool invert = number("JoyInvertY", 0) != 0, mouseInvert = number("MouseInvertY", 0) != 0;
+    input.look(out.yaw, invert == mouseInvert ? out.pitch : -out.pitch);
 }
 bool GameHost::wantsMouseCapture() const { return session.server.worldRunning && session.input.enabled; }
 

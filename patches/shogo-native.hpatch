@@ -606,6 +606,24 @@ file ClientShellDLL/KeyboardMenu.cpp 79e6ec96cab80667
 + ["#endif\n"]
 @ 197 1 4dcf069e15888521
 + [[197, 0, 69], " |", ["AppHeaders/basedefs_de.h", 271, 8, 25], [197, 69, 90], "\t// port: mouse buttons too\n"]
+@ 212 0 -
++ ["}\n"]
++ ["\n"]
++ [[214, 0, 20], "Esc()\n"]
++ ["{\n"]
++ [[56, 0, 11], [209, 30, 34], [271, 15, null]]
++ ["\t{\n"]
++ ["\t\t// Port: Escape (or a gamepad, which has no keys to give) leaves the bind", [209, 31, 34], " as it was.\n"]
++ ["\t", [209, 0, 3], "bWai", [209, 30, 34], [56, 15, 26], [209, 42, 45], "DFALSE;\n"]
++ ["\t", [209, 0, 4], [201, 5, null]]
++ [[180, 1, 17], [211, 16, null]]
++ [[183, 1, 15], [211, 16, null]]
++ ["\t", [211, 0, 5], "Esc", [211, 11, null]]
++ ["\t\tr", [211, 6, 11], ";\n"]
++ ["\t}\n"]
++ [[219, 0, 27], " r", [211, 6, 11], ";\n"]
++ ["\n"]
++ ["\tCBase", [214, 14, 20], "Esc();\n"]
 @ 240 1 3b21a0b76f03d560
 + [[240, 0, 30], [304, 21, 37], "\t// port: was ", [240, 30, 46], "\n"]
 @ 256 1 50d439fc6480b466
@@ -661,6 +679,8 @@ file ClientShellDLL/KeyboardMenu.h 97a4b7b8ddd5c014
 + [[10, 0, 74], [10, 43, 53], "Device", [10, 60, null]]
 @ 17 0 -
 + [[16, 0, 10], "Device", [16, 17, 26], "\t\t// port: \"##keyboard\" or \"##mouse\" (mouse buttons bind here too)\n"]
+@ 51 1 7dbe0ae057de4334
++ [[51, 0, 20], ";", [51, 20, 23], "// port: also calls off w", [51, 33, 39], " for a key\n"]
 file ClientShellDLL/LoadLevelMenu.cpp a971f7331e73ff1a
 @ 84 1 99e25f99fa224fb1
 + [[84, 0, 3], [84, 8, 13], ";\n"]
@@ -743,15 +763,15 @@ file ClientShellDLL/NewGameMenu.cpp 634b24fd7a7cdc14
 file ClientShellDLL/OptionsMenu.cpp 91b277ac7c6731bd
 @ 13 0 -
 + [[13, 0, 8], "Enemy", [13, 22, 31], [13, 32, null]]
+@ 17 1 39669f2601e7922b
++ [[15, 0, 8], "Gamepa", [15, 15, null]]
 @ 24 0 -
 + [[24, 0, 3], "Enemy", [24, 17, 39], [24, 40, null]]
+@ 28 1 70c74f92d96a3571
++ [[26, 0, 3], "Gamepa", [26, 10, null]]
 @ 68 18 c3e6867df56456e9
-+ ["\t\t// Port: the gamepad's buttons are fixed (the j", [68, 9, 16], " m", [68, 17, 20], " was for\n"]
-+ ["\t\t// DirectInput j", [68, 9, 16], "s).\n"]
-+ [[77, 2, null]]
-+ [[78, 2, 50], "\n"]
-+ [[70, 0, 3], "\"S", [70, 14, 18], "s: move, look. RT: fire. LB/RB: weapon. \"\n"]
-+ [[78, 0, 3], "\"A: jump. B: crouch. X: reload. Y: vehicle.\"", [78, 74, null]]
++ [[72, 2, 6], "Gamepad", [72, 14, null]]
++ [[73, 2, 36], "Gamepad", [73, 44, null]]
 @ 88 0 -
 + ["    {\n"]
 + ["        m_Enemy", [89, 9, 13], ".Reset(", [89, 40, null]]
@@ -778,14 +798,24 @@ file ClientShellDLL/OptionsMenu.cpp 91b277ac7c6731bd
 @ 155 1 0aafa7d4ee9097dd
 + [[155, 0, 21], "7", [155, 22, null]]
 file ClientShellDLL/OptionsMenu.h 9e7d16703ad5d594
-@ 10 0 -
-+ [[7, 0, 10], "shogo_enemy_m", [7, 19, null]]
+@ 9 1 b39b7cdf6fc10e81
++ [[9, 0, 10], "shogo_gamepad_menu.h\"\t// port: in place of ", [9, 10, 24], "\n"]
++ [[6, 0, 10], "shogo_enemy_m", [6, 23, null]]
 @ 18 1 afcdc9fe0876f90d
 + [[18, 0, 41], "!m_Enemy", [18, 58, 84], [18, 41, null]]
-@ 21 1 6069e48c3a907176
+@ 20 2 eaaa5da0707c1074
++ [[20, 0, 15], [20, 52, 55], "Gamepad", [20, 63, 84], [20, 85, null]]
 + [[21, 0, 37], " m_Enemy", [21, 54, 79], [21, 37, null]]
+@ 23 1 ece2c3456183a1d6
++ [[23, 0, 16], "Gamepad", [23, 24, null]]
+@ 31 1 f63e2cd3ae56924f
++ [[29, 0, 13], "Gamepa", [29, 20, null]]
+@ 40 1 3ccccf98d62a7a1b
++ [[38, 0, 13], "Gamepa", [38, 20, null]]
 @ 50 0 -
 + ["\tCEnemy", [50, 16, 20], " m_Enemy", [50, 37, null]]
+@ 54 1 776c42384edd62b2
++ ["\tCGamepa", [52, 9, 18], "Gamepa", [52, 25, null]]
 file ClientShellDLL/PlayerInventory.cpp 683acca294df0a85
 @ 122 1 22633cbf021fc5ab
 + ["\t", [122, 6, 11], ";\n"]
@@ -808,6 +838,7 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + [[828, 0, 4], "Port: turning and looking", [3441, 29, 44], "key bindings menu; fre", [828, 12, 17], "ir keys.\n"]
 + ["\tUnbindHiddenCommands(", [824, 1, 10], [824, 59, null]]
 + ["\tSetUpReloadCommand(", [824, 1, 10], [824, 59, null]]
++ ["\tSetUpGamepad(", [824, 1, 10], [824, 59, null]]
 @ 4109 1 9fe31bed670de650
 + [[4109, 0, 17], "(char*)", [4109, 17, null]]
 @ 4115 1 bffd35113bdf767b
@@ -818,6 +849,29 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + [[4154, 0, 3], [6469, 6, 37], " ", [4154, 3, 17], "Reload", [4154, 35, 38], "\n"]
 + ["\t\t}\n"]
 + ["\t\tbreak;\n"]
++ ["\n"]
++ [[4152, 0, 18], "ZOOM :\t// native port\n"]
++ [[4153, 0, null]]
++ [[4154, 0, 3], [6469, 6, 37], " ", [4154, 3, 17], "ToggleZoom", [4154, 35, 38], "\n"]
++ ["\t\t}\n"]
++ ["\t\tbreak;\n"]
++ ["\n"]
++ [[4152, 0, 18], "OBJECTIVES :\t// native port\n"]
++ [[4153, 0, null]]
++ [[4154, 0, 3], [4441, 30, 40], "VK_F1, 1);\n"]
++ [[4154, 0, 3], "OnKeyUp(VK_F1);\n"]
++ ["\t\t}\n"]
++ ["\t\tbreak;\n"]
++ ["\n"]
+@ 4459 0 -
++ [[4459, 0, 3], " Native port: a gamepad's B goes back whe", [4459, 14, 17], "there's someth", [4459, 24, 28], "to go back\n"]
++ [[4459, 0, 3], " from. In a cutscene or while play", [4459, 24, 28], "it doesn't ope", [1731, 42, 52], ", as Escape does.\n"]
++ [[4461, 0, 5], [4463, 7, 17], "GAMEPAD_B)\n"]
++ ["\t{\n"]
++ ["\t", [4461, 0, 5], [1978, 20, 46], " && !", [4461, 5, 18], [4727, 17, 43], [4294, 30, 62], " return;\n"]
++ ["\t\tkey =", [4456, 75, 79], "ESCAPE;\n"]
++ ["\t}\n"]
++ ["\n"]
 + ["\n"]
 @ 4463 0 -
 + ["\t\t// Native port: Enter is yes and Escape no (a gamepad has no Y and N", [4463, 79, 83], "s).\n"]
@@ -957,6 +1011,9 @@ file ClientShellDLL/TextHelper.cpp 4a9cbbfc0096c6bf
 @ 808 1 aee09155ccab5458
 + ["\t\t", [808, 7, 15], ";\n"]
 + [[808, 0, 7], [808, 14, null]]
+file ClientShellDLL/VKDefs.h 422a76772bb3a7ca
+@ 152 0 -
++ [[153, 0, 11], "G", [153, 14, 17], "PAD_B\t0xC4\t// native port\n"]
 file ClientShellDLL/WeaponFX.cpp 640ea1c1541497d2
 @ 2522 1 16dc5211838144f6
 + ["\t", [2522, 6, 11], ";\n"]
@@ -977,6 +1034,12 @@ file ClientShellDLL/WeaponModel.cpp 61ec906510d413e1
 + ["            }\n"]
 @ 525 1 ef32aaa915e4a236
 @ 1092 0 -
++ ["\n"]
++ ["void", [1093, 5, 20], "ToggleZoom", [1093, 39, null]]
++ ["{\n"]
++ ["\t// Native port: what choosing the w", [1093, 8, 13], " in hand again does, for gamepads.\n"]
++ ["\tif (Can", [1093, 7, 13], "Zoom", [1812, 28, 43], [1609, 26, 36], [1093, 37, 40], [1820, 23, 48], ");\n"]
++ ["}\n"]
 + ["\n"]
 + ["void", [1093, 5, 20], [1093, 24, 30], [1093, 39, null]]
 + ["{\n"]
@@ -1003,6 +1066,7 @@ file ClientShellDLL/WeaponModel.cpp 61ec906510d413e1
 file ClientShellDLL/WeaponModel.h 1b40d6d180c0520c
 @ 30 0 -
 + [[27, 0, 7], "Reload", [27, 25, 29], "// native port: the Reload key\n"]
++ [[29, 0, 13], "Zoom", [29, 24, 27], "\t// native port\n"]
 file ObjectDLL/BaseAI.cpp 5041931158764b0f
 @ 2956 1 6635be2aecd088b8
 + [[2953, 0, 3], [2146, 2, null]]
@@ -1166,3 +1230,6 @@ file Shared/ModelFuncs.cpp cc93ee9e81763982
 file Shared/RiotCommandIDs.h 8ef838869b606f74
 @ 34 0 -
 + [[31, 0, 19], "RELOAD", [31, 25, 29], "9\t// native port: reload the clip\n"]
+@ 62 0 -
++ [[61, 0, 19], "OBJECTIVES", [61, 28, 31], "5\t// native port: opens", ["ClientShellDLL/RiotClientShell.cpp", 4141, 51, 67], ", as F1 does\n"]
++ [[61, 0, 19], "ZOOM\t\t", [61, 28, 31], "6\t// native port: zooms, as choosing the weapon in hand again does\n"]

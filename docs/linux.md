@@ -19,8 +19,10 @@ and subsidiaries.**
 5. To play in Gaming Mode, right-click `shogo` and choose **Add to Steam**. It's then in
    your library under **Non-Steam**.
 
-If the buttons do nothing in Gaming Mode, open the game's controller settings in Steam and
-pick the **Gamepad with Joystick Trackpad** layout.
+If buttons do nothing in Gaming Mode, or something other than the list below, open the
+game's controller settings in Steam and pick the **Gamepad with Joystick Trackpad** layout.
+The others may send keys and mouse clicks instead of the gamepad's buttons. The back buttons
+(L4, R4, L5, R5) do what you give them there.
 
 ## Controls
 
@@ -28,24 +30,30 @@ pick the **Gamepad with Joystick Trackpad** layout.
 |---|---|---|
 | Move (walk: push the stick a little) | Left stick | WASD (walk: Shift) |
 | Look | Right stick | Mouse |
-| Fire | RT | Left button |
-| Previous / next weapon | LB / RB | [ / ] |
+| Fire | R2 | Left button |
+| Zoom (weapons with a scope) | L2 | The weapon's number again |
+| Previous / next weapon | L1 / R1 | [ / ] |
 | Jump | A | Space |
-| High jump (in a mech) | LT | Z |
+| Double jump (high, in a mech) | X | Z |
 | Crouch | B | C |
-| Reload | X | R |
 | Vehicle mode (in a mech) | Y | V |
 | Tractor beam | D-pad up | F |
-| Outside view | D-pad down | B |
+| Crosshair | D-pad down | X |
 | Quick save | D-pad left | F6 |
-| Ammunition | D-pad right | I |
-| Look straight ahead | R3 | |
-| Objectives | View (Back) | F1 |
-| Menu, skip a movie | Menu (Start) | Escape |
+| Weapons and ammunition | D-pad right | I |
+| Outside view | R3 | B |
+| Objectives | View | F1 |
+| Menu, skip a movie | Menu | Escape |
 
-In menus, the D-pad or left stick moves, A chooses and B goes back. **Options > Mouse >
-invert** turns the right stick upside down too. For a faster or slower right stick, add a
-line like `"GamepadSensitivity" "1.5"` to `autoexec.cfg` (below).
+L1, R1, L2 and R2 are LB, RB, LT and RT on an Xbox pad; View and Menu are its Back and
+Start.
+
+**Options > gamepad** changes any of these but the sticks and Menu, and has the look speed
+and inverted looking. Choose an action with A, then press its new button; X leaves it
+without one. Actions with no button to begin with are there too: quick load, each weapon,
+reload, turning around...
+
+In menus, the D-pad or left stick moves, A chooses and B goes back.
 
 ## Where things are
 

@@ -1318,28 +1318,28 @@ static void testInputConfigLines()
 
     // What the controls menus see.
     CHECK(shogo::Input::keyName(57) == "Space" && shogo::Input::keyCode("space") == 57 && shogo::Input::keyCode("Nope") == 0);
-    std::vector<shogo::Input::Trigger> keys = input.triggers(false);
+    std::vector<shogo::Input::Trigger> keys = input.triggers(shogo::Input::Keyboard);
     CHECK(keys.size() == 2 && keys[0].name == "Space" && keys[0].actions.size() == 2 && keys[0].actions[0].second == "Jump");
-    std::vector<shogo::Input::Trigger> mouse = input.triggers(true);
+    std::vector<shogo::Input::Trigger> mouse = input.triggers(shogo::Input::Mouse);
     CHECK(mouse.size() == 2 && mouse[0].name == "Left Button" && mouse[1].name == "X Axis" && std::fabs(mouse[1].scale - 0.004625f) < 1e-6f);
 
     // Rebinding by name, as the keyboard menu does.
     vars.run("rangebind \"##keyboard\" \"Space\" 0 0 \"\"; rangebind \"##keyboard\" \"Up\" 0 0 \"Jump\"");
-    keys = input.triggers(false);
+    keys = input.triggers(shogo::Input::Keyboard);
     CHECK(keys.size() == 2 && keys[1].name == "Up" && keys[1].code == 0xC8);
 
     // Mouse buttons by name, as the keyboard menu binds them.
     vars.run("rangebind \"##mouse\" \"Right Button\" 0 0 \"Jump\"");
-    mouse = input.triggers(true);
+    mouse = input.triggers(shogo::Input::Mouse);
     CHECK(mouse.size() == 3 && mouse[2].name == "Right Button" && !mouse[2].axis && mouse[2].code == 1);
 
     // Tracking: key and button presses only while tracking.
     input.keyDown(0x1E);
-    input.startTrack(true, false);
+    input.startTrack(true, false, false);
     input.keyDown(0x1E);
     input.mouseButton(1, true);
     std::vector<shogo::Input::Tracked> t = input.takeTracked();
-    CHECK(t.size() == 1 && !t[0].mouse && t[0].code == 0x1E);
+    CHECK(t.size() == 1 && t[0].device == shogo::Input::Keyboard && t[0].code == 0x1E);
     input.endTrack();
     input.keyDown(0x1F);
     CHECK(input.takeTracked().empty());
@@ -1360,10 +1360,10 @@ static void testInputConfigLines()
         seq += input.isCommandOn(2) ? 'J' : '.';
     }
     CHECK(seq == "FJ..F.....");
-    input.startTrack(false, true);
+    input.startTrack(false, true, false);
     input.mouseWheel(-1);
     t = input.takeTracked();
-    CHECK(t.size() == 1 && t[0].mouse && t[0].code == shogo::Input::kWheelDown &&
+    CHECK(t.size() == 1 && t[0].device == shogo::Input::Mouse && t[0].code == shogo::Input::kWheelDown &&
           shogo::Input::mouseObjectName(false, t[0].code) == "Wheel Down");
     input.endTrack();
 }
@@ -1377,53 +1377,107 @@ static void testGamepad()
     auto has = [](const Gamepad::Output &o, const char *name) {
         return std::any_of(o.commands.begin(), o.commands.end(), [&](const char *c) { return !strcmp(c, name); });
     };
+    using Buttons = std::vector<int>;
     using Keys = std::vector<std::pair<int, int>>;
     // In a menu: A is Enter; held on into the game, it doesn't jump.
     s.button[PadA] = true;
-    CHECK(pad.update(s, false, 0.02).keys == (Keys{{0x0D, 1}}));
-    Gamepad::Output o = pad.update(s, true, 0.02);
-    CHECK(o.keys.empty() && o.commands.empty());
+    CHECK(pad.update(s, PadMode::Menus, 0.02).keys == (Keys{{0x0D, 1}}));
+    Gamepad::Output o = pad.update(s, PadMode::Play, 0.02);
+    CHECK(o.keys.empty() && o.buttons.empty());
     s.button[PadA] = false;
-    CHECK(pad.update(s, true, 0.02).keys == (Keys{{0x0D, 0}}));
+    CHECK(pad.update(s, PadMode::Play, 0.02).keys == (Keys{{0x0D, 0}}));
     s.button[PadA] = true;
-    o = pad.update(s, true, 0.02);
-    CHECK(o.keys.empty() && has(o, "Jump") && o.commands.size() == 1);
+    o = pad.update(s, PadMode::Play, 0.02);
+    CHECK(o.keys.empty() && o.commands.empty() && o.buttons == Buttons{PadA});
     // A jump held into a menu isn't Enter there.
-    CHECK(pad.update(s, false, 0.02).keys.empty() && pad.update(s, false, 0.02).commands.empty());
+    CHECK(pad.update(s, PadMode::Menus, 0.02).keys.empty() && pad.update(s, PadMode::Menus, 0.02).buttons.empty());
     s = {};
-    pad.update(s, true, 0.02);
+    pad.update(s, PadMode::Play, 0.02);
     // The stick: a little walks, all the way runs, diagonals are two commands.
     s.leftY = -0.5f;
-    o = pad.update(s, true, 0.02);
+    o = pad.update(s, PadMode::Play, 0.02);
     CHECK(has(o, "Forward") && has(o, "Speed") && o.commands.size() == 2);
     s.leftY = -0.8f, s.leftX = 0.8f;
-    o = pad.update(s, true, 0.02);
+    o = pad.update(s, PadMode::Play, 0.02);
     CHECK(has(o, "Forward") && has(o, "StrafeRight") && !has(o, "Speed"));
     // Still pushed as a menu opens, it moves nothing there until let go.
-    CHECK(pad.update(s, false, 0.02).keys.empty());
+    CHECK(pad.update(s, PadMode::Menus, 0.02).keys.empty());
     s = {};
-    pad.update(s, false, 0.02);
+    pad.update(s, PadMode::Menus, 0.02);
     s.leftY = 0.9f;
-    CHECK(pad.update(s, false, 0.02).keys == (Keys{{0x28, 1}}));
+    CHECK(pad.update(s, PadMode::Menus, 0.02).keys == (Keys{{0x28, 1}}));
     int repeats = 0;
     for (int i = 0; i < 50; ++i)
-        for (auto k : pad.update(s, false, 0.02).keys) repeats += k == std::make_pair(0x28, 2);
+        for (auto k : pad.update(s, PadMode::Menus, 0.02).keys) repeats += k == std::make_pair(0x28, 2);
     CHECK(repeats >= 6 && repeats <= 8);  // a second: 0.4 s, then every 0.09 s
     s = {};
-    CHECK(pad.update(s, false, 0.02).keys == (Keys{{0x28, 0}}));
+    CHECK(pad.update(s, PadMode::Menus, 0.02).keys == (Keys{{0x28, 0}}));
     // Looking: nothing near the middle, and the same turn at any frame rate.
     s.rightX = 0.15f;
-    CHECK(pad.update(s, true, 0.02).yaw == 0);
+    CHECK(pad.update(s, PadMode::Play, 0.02).yaw == 0);
     s.rightX = 1;
     float at50 = 0, at100 = 0;
-    for (int i = 0; i < 50; ++i) at50 += pad.update(s, true, 0.02).yaw;
-    for (int i = 0; i < 100; ++i) at100 += pad.update(s, true, 0.01).yaw;
+    for (int i = 0; i < 50; ++i) at50 += pad.update(s, PadMode::Play, 0.02).yaw;
+    for (int i = 0; i < 100; ++i) at100 += pad.update(s, PadMode::Play, 0.01).yaw;
     CHECK(at50 > 3 && std::fabs(at50 - at100) < 0.01f);
 
+    // Start is Escape everywhere, and B its own key: in a cutscene it mustn't
+    // open the menu.
+    s = {};
+    pad.update(s, PadMode::Play, 0.02);
+    s.button[PadStart] = true;
+    o = pad.update(s, PadMode::Play, 0.02);
+    CHECK(o.keys == (Keys{{0x1B, 1}}) && o.buttons.empty());
+    s = {};
+    pad.update(s, PadMode::Menus, 0.02);
+    s.button[PadB] = true;
+    CHECK(pad.update(s, PadMode::Menus, 0.02).keys == (Keys{{0xC4, 1}}));
+    // Waiting for a button to bind: the one pressed next, which does nothing
+    // else, however long it's held; not the A that chose the action.
+    s = {};
+    s.button[PadA] = true;
+    pad.update(s, PadMode::Menus, 0.02);
+    CHECK(pad.update(s, PadMode::Bind, 0.02).pressed.empty());
+    s = {};
+    pad.update(s, PadMode::Bind, 0.02);
+    s.button[PadDown] = true;
+    o = pad.update(s, PadMode::Bind, 0.02);
+    CHECK(o.pressed == Buttons{PadDown} && o.keys.empty());
+    for (int i = 0; i < 50; ++i) CHECK(pad.update(s, PadMode::Menus, 0.02).keys.empty());
+    s = {};
+    pad.update(s, PadMode::Bind, 0.02);
+    s.button[PadStart] = true;
+    o = pad.update(s, PadMode::Bind, 0.02);
+    CHECK(o.pressed.empty() && o.keys == (Keys{{0x1B, 1}}));
+
+    for (int i = 0; i < PadButtonCount; ++i) CHECK(padButton(padButtonName(i)) == i);
+    CHECK(padButton("d-pad up") == PadUp && padButton("Nope") == -1);
+
+    // Buttons are bound like keys, and written back.
     Input input;
+    input.command({"AddAction", "Forward", "0"});
     input.command({"AddAction", "Jump", "6"});
-    input.padCommands({"Jump", "NoSuchAction"});
-    CHECK(input.isCommandOn(6) && input.activeCommands() == std::vector<int>{6});
+    input.command({"AddAction", "Fire", "8"});
+    input.command({"rangebind", "##gamepad", "l1", "0", "0", "Jump"});
+    CHECK(input.configLines().find("rangebind \"##gamepad\" \"L1\" 0.000000 0.000000 \"Jump\"\n") != std::string::npos);
+    input.padHeld({PadLB}, {"Forward", "NoSuchAction"});
+    CHECK(input.isCommandOn(6) && input.isCommandOn(0) && !input.isCommandOn(8));
+    CHECK(input.activeCommands() == (std::vector<int>{6, 0}));
+    CHECK(input.triggers(Input::Keyboard).empty() && input.triggers(Input::Pad).size() == 1 && input.triggers(Input::Pad)[0].name == "L1");
+    // The defaults replace what was bound; actions the config lacks are left out.
+    input.command({"GamepadDefaults"});
+    CHECK(!input.isCommandOn(6) && input.triggers(Input::Pad).size() == 2);
+    input.padHeld({PadA, PadRT}, {});
+    CHECK(input.isCommandOn(6) && input.isCommandOn(8));
+    input.startTrack(false, false, true);
+    input.keyDown(57);
+    input.padPressed(PadY);
+    std::vector<Input::Tracked> tracked = input.takeTracked();
+    CHECK(tracked.size() == 1 && tracked[0].device == Input::Pad && tracked[0].code == PadY);
+    input.endTrack();
+    CHECK(!input.tracking());
+    input.keyUp(57);
+    input.padHeld({PadA}, {});
     input.look(0.5f, -0.25f);
     float off[3];
     input.axisOffsets(off);

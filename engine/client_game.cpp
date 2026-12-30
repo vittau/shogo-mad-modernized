@@ -1,6 +1,7 @@
 #include "engine/client_game.h"
 #include "engine/collision.h"
 #include "engine/effects.h"
+#include "engine/gamepad.h"
 #include "engine/sound.h"
 #include "engine/interfaces.h"
 #include "engine/model.h"
@@ -164,12 +165,13 @@ void setInputState(DBOOL on)
 
 const char *deviceName(DDWORD type)
 {
-    return type == DEVICETYPE_KEYBOARD ? "##keyboard" : type == DEVICETYPE_MOUSE ? "##mouse" : nullptr;
+    return type == DEVICETYPE_KEYBOARD ? "##keyboard" : type == DEVICETYPE_MOUSE ? "##mouse" : type == DEVICETYPE_JOYSTICK ? "##gamepad" : nullptr;
 }
 DRESULT getDeviceName(DDWORD type, char *buf, DDWORD size)
 {
     const char *name = deviceName(type);
-    if (!name || !buf || !size) return LT_ERROR;  // no joystick yet
+    // The gamepad isn't the joystick the original's code asks for here.
+    if (!name || !buf || !size || type == DEVICETYPE_JOYSTICK) return LT_ERROR;
     snprintf(buf, size, "%s", name);
     return LT_OK;
 }
@@ -183,7 +185,7 @@ DeviceBinding *getDeviceBindings(DDWORD type)
     const char *dev = deviceName(type);
     if (!dev) return nullptr;
     DeviceBinding *head = nullptr, **tail = &head;
-    for (const Input::Trigger &t : G().input.triggers(type == DEVICETYPE_MOUSE)) {
+    for (const Input::Trigger &t : G().input.triggers(type == DEVICETYPE_MOUSE ? Input::Mouse : type == DEVICETYPE_JOYSTICK ? Input::Pad : Input::Keyboard)) {
         auto *b = new DeviceBinding{};
         snprintf(b->strDeviceName, sizeof(b->strDeviceName), "%s", dev);
         snprintf(b->strTriggerName, sizeof(b->strTriggerName), "%s", t.name.c_str());
@@ -247,7 +249,7 @@ void freeDeviceObjects(DeviceObject *o)
 }
 DRESULT startDeviceTrack(DDWORD types, DDWORD)
 {
-    G().input.startTrack((types & DEVICETYPE_KEYBOARD) != 0, (types & DEVICETYPE_MOUSE) != 0);
+    G().input.startTrack((types & DEVICETYPE_KEYBOARD) != 0, (types & DEVICETYPE_MOUSE) != 0, (types & DEVICETYPE_JOYSTICK) != 0);
     return LT_OK;
 }
 DRESULT trackDevice(DeviceInput *out, DDWORD *inOut)
@@ -255,13 +257,14 @@ DRESULT trackDevice(DeviceInput *out, DDWORD *inOut)
     if (!inOut) return LT_ERROR;
     DDWORD n = 0;
     for (const Input::Tracked &t : G().input.takeTracked()) {
-        std::string name = t.mouse ? Input::mouseObjectName(false, t.code) : Input::keyName(t.code);
+        std::string name = t.device == Input::Mouse ? Input::mouseObjectName(false, t.code)
+                           : t.device == Input::Pad ? padButtonName(t.code) : Input::keyName(t.code);
         if (name.empty() || !out || n >= *inOut) continue;  // keys without a name can't be bound by name
         DeviceInput &d = out[n++];
         memset(&d, 0, sizeof(d));
-        d.m_DeviceType = t.mouse ? DEVICETYPE_MOUSE : DEVICETYPE_KEYBOARD;
+        d.m_DeviceType = t.device == Input::Mouse ? DEVICETYPE_MOUSE : t.device == Input::Pad ? DEVICETYPE_JOYSTICK : DEVICETYPE_KEYBOARD;
         snprintf(d.m_DeviceName, sizeof(d.m_DeviceName), "%s", deviceName(d.m_DeviceType));
-        d.m_ControlType = t.mouse ? CONTROLTYPE_BUTTON : CONTROLTYPE_KEY;
+        d.m_ControlType = t.device == Input::Keyboard ? CONTROLTYPE_KEY : CONTROLTYPE_BUTTON;
         snprintf(d.m_ControlName, sizeof(d.m_ControlName), "%s", name.c_str());
         d.m_InputValue = 1;
     }

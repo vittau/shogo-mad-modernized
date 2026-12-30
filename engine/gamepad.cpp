@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <strings.h>
 
 namespace shogo {
 
@@ -12,51 +13,68 @@ const float kWalk = 0.7f;             // the left stick short of this walks
 const float kYaw = 3.6f, kPitch = 2.2f;  // radians per second, stick all the way
 const double kFirstRepeat = 0.4, kNextRepeat = 0.09;
 
-enum { VkReturn = 0x0D, VkEscape = 0x1B, VkPageUp = 0x21, VkPageDown = 0x22, VkLeft = 0x25, VkUp = 0x26, VkRight = 0x27, VkDown = 0x28, VkF1 = 0x70 };
-
-struct Mapping {
-    const char *command;  // while playing
-    int menuKey;          // in menus, dialogs and movies
-    int playKey;          // a key the game itself reads while playing
+enum {
+    VkReturn = 0x0D, VkEscape = 0x1B, VkPageUp = 0x21, VkPageDown = 0x22, VkLeft = 0x25, VkUp = 0x26, VkRight = 0x27, VkDown = 0x28,
+    VkDelete = 0x2E, VkF1 = 0x70,
+    VkGamepadB = 0xC4,  // Windows' code for it: the game takes it as Escape where there's something to go back from
 };
-const Mapping kMap[PadButtonCount] = {
-    /* A */ {"Jump", VkReturn, 0},
-    /* B */ {"Duck", VkEscape, 0},
-    /* X */ {"Reload", 0, 0},
-    /* Y */ {"VehicleModeToggle", 0, 0},
-    /* LB */ {"PrevWeapon", VkPageUp, 0},
-    /* RB */ {"NextWeapon", VkPageDown, 0},
-    /* LT */ {"DoubleJump", 0, 0},
-    /* RT */ {"Fire", 0, 0},
-    /* Back */ {nullptr, VkF1, VkF1},  // the mission log: opens and closes it
-    /* Start */ {nullptr, VkEscape, VkEscape},
-    /* L3 */ {nullptr, 0, 0},
-    /* R3 */ {"CenterView", 0, 0},
-    /* Up */ {"TractorBeam", VkUp, 0},
-    /* Down */ {"ChaseView", VkDown, 0},
-    /* Left */ {"QuickSave", VkLeft, 0},
-    /* Right */ {"ShowOrdinance", VkRight, 0},
+
+struct Button {
+    const char *name;
+    int menuKey;  // in menus, dialogs and movies
+};
+const Button kButtons[PadButtonCount] = {
+    {"A", VkReturn},
+    {"B", VkGamepadB},
+    {"X", VkDelete},  // clears a binding
+    {"Y", 0},
+    {"L1", VkPageUp},
+    {"R1", VkPageDown},
+    {"L2", 0},
+    {"R2", 0},
+    {"View", VkF1},  // closes the mission log
+    {"Menu", VkEscape},  // while playing too: it can't be bound
+    {"L3", 0},
+    {"R3", 0},
+    {"D-pad Up", VkUp},
+    {"D-pad Down", VkDown},
+    {"D-pad Left", VkLeft},
+    {"D-pad Right", VkRight},
+    {"L4", 0},
+    {"R4", 0},
+    {"L5", 0},
+    {"R5", 0},
 };
 
 }  // namespace
 
-Gamepad::Output Gamepad::update(const PadState &pad, bool playing, double dt, float sensitivity)
+const char *padButtonName(int button) { return button >= 0 && button < PadButtonCount ? kButtons[button].name : ""; }
+
+int padButton(const std::string &name)
 {
+    for (int i = 0; i < PadButtonCount; ++i)
+        if (strcasecmp(kButtons[i].name, name.c_str()) == 0) return i;
+    return -1;
+}
+
+Gamepad::Output Gamepad::update(const PadState &pad, PadMode mode, double dt, float sensitivity)
+{
+    const bool playing = mode == PadMode::Play;
     Output out;
     bool down[PadButtonCount];
     std::copy(pad.button, pad.button + PadButtonCount, down);
 
     const float left = std::hypot(pad.leftX, pad.leftY);
     float x = left > kDeadZone ? pad.leftX / left : 0, y = left > kDeadZone ? pad.leftY / left : 0;
-    if (playing) m_stickReady = false;
+    if (mode != PadMode::Menus) m_stickReady = false;
     else if (left < 0.3f) m_stickReady = true;
-    if (!playing) {
+    if (mode == PadMode::Menus) {
         // The left stick is the menus' arrows too, one way at a time.
         if (m_stickReady && left > 0.5f) {
             if (std::fabs(y) >= std::fabs(x)) down[y < 0 ? PadUp : PadDown] = true;
             else down[x < 0 ? PadLeft : PadRight] = true;
         }
-    } else {
+    } else if (playing) {
         // Eight directions, as the game's keys have them.
         const float kSide = 0.38f;  // sin 22.5
         if (y < -kSide) out.commands.push_back("Forward");
@@ -80,26 +98,27 @@ Gamepad::Output Gamepad::update(const PadState &pad, bool playing, double dt, fl
         if (!down[i]) {
             if (key.vk) out.keys.push_back({key.vk, 0});
             key.vk = 0;
-            m_command[i] = false;
+            m_bound[i] = false;
         }
         if (pressed) {
             // What a button does is settled when it's pressed: the A that
             // chose "resume" doesn't jump, however long it's held.
-            const int vk = playing ? kMap[i].playKey : kMap[i].menuKey;
-            m_command[i] = playing && kMap[i].command;
+            if (mode == PadMode::Bind && i != PadStart) out.pressed.push_back(i);
+            m_bound[i] = playing && i != PadStart;
+            const int vk = i == PadStart || mode == PadMode::Menus ? kButtons[i].menuKey : 0;
             if (vk) {
                 key.vk = vk;
                 key.repeat = kFirstRepeat;
                 out.keys.push_back({vk, 1});
             }
-        } else if (key.vk >= VkPageUp && key.vk <= VkDown && !playing) {
+        } else if (key.vk >= VkPageUp && key.vk <= VkDown && mode == PadMode::Menus) {
             key.repeat -= dt;
             if (key.repeat <= 0) {
                 key.repeat = kNextRepeat;
                 out.keys.push_back({key.vk, 2});
             }
         }
-        if (playing && m_command[i]) out.commands.push_back(kMap[i].command);
+        if (playing && m_bound[i]) out.buttons.push_back(i);
         m_was[i] = down[i];
     }
     return out;

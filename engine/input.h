@@ -1,6 +1,7 @@
 // Game input: the actions and bindings the config files set up (AddAction,
 // rangebind, scale), key and mouse state, and the queries the game makes
-// (IsCommandOn, GetAxisOffsets).
+// (IsCommandOn, GetAxisOffsets). A gamepad's buttons are bound like keys, on
+// the device "##gamepad" ("R2", "D-pad Up").
 //
 // Keys are tracked by DirectInput scan code, which is what the config files
 // bind ("##57" is the space bar).
@@ -15,6 +16,8 @@ namespace shogo {
 
 class Input {
 public:
+    enum Device { Keyboard, Mouse, Pad };
+
     // A console command for the input system. Returns false if it isn't one.
     bool command(const std::vector<std::string> &args);
 
@@ -22,19 +25,25 @@ public:
     {
         if (dik <= 0 || dik >= 256) return;
         m_keys[dik] = true;
-        if (m_trackKeyboard) m_tracked.push_back({false, dik});
+        if (m_trackKeyboard) m_tracked.push_back({Keyboard, dik});
     }
     void keyUp(int dik) { if (dik > 0 && dik < 256) m_keys[dik] = false; }
     void mouseButton(int button, bool down)
     {
         if (button < 0 || button >= 8) return;
         m_buttons[button] = down;
-        if (down && m_trackMouse) m_tracked.push_back({true, button});
+        if (down && m_trackMouse) m_tracked.push_back({Mouse, button});
     }
     void mouseMotion(float dx, float dy) { m_delta[0] += dx; m_delta[1] += dy; }
-    // A gamepad: the commands it holds down now, by the config's names for
-    // them, and looking around (radians; not scaled like the mouse).
-    void padCommands(const std::vector<const char *> &names);
+    // A gamepad: the buttons (PadButton) it holds down now and the commands
+    // its left stick gives, by the config's names for them; a button pressed
+    // while one is tracked; and looking around (radians; not scaled like the
+    // mouse).
+    void padHeld(const std::vector<int> &buttons, const std::vector<const char *> &stick);
+    void padPressed(int button)
+    {
+        if (m_trackPad) m_tracked.push_back({Pad, button});
+    }
     void look(float yaw, float pitch) { m_look[0] += yaw; m_look[1] += pitch; }
     // Wheel movement in notches (+ away from the player). It moves the Z axis
     // (120 per notch, like DirectInput) and presses the wheel buttons
@@ -76,33 +85,37 @@ public:
         float scale = 1;
         std::vector<std::pair<int, std::string>> actions;  // id, name
     };
-    std::vector<Trigger> triggers(bool mouse) const;
+    std::vector<Trigger> triggers(Device device) const;
 
-    // Device tracking (StartDeviceTrack...): key and mouse button presses
-    // are queued until taken.
+    // Device tracking (StartDeviceTrack...): key and button presses are
+    // queued until taken.
     struct Tracked {
-        bool mouse = false;
-        int code = 0;  // scan code or mouse button
+        Device device = Keyboard;
+        int code = 0;  // scan code, mouse button or PadButton
     };
-    void startTrack(bool keyboard, bool mouse)
+    void startTrack(bool keyboard, bool mouse, bool pad)
     {
         m_trackKeyboard = keyboard;
         m_trackMouse = mouse;
+        m_trackPad = pad;
         m_tracked.clear();
     }
-    void endTrack() { startTrack(false, false); }
+    void endTrack() { startTrack(false, false, false); }
+    bool tracking() const { return m_trackKeyboard || m_trackMouse || m_trackPad; }
+    bool trackingPad() const { return m_trackPad; }
     bool trackingMouse() const { return m_trackMouse; }
     std::vector<Tracked> takeTracked() { return std::move(m_tracked); }
 
 private:
-    enum Device { Keyboard, Mouse };
     struct Binding {
         Device device = Keyboard;
         bool axis = false;
-        int code = 0;     // scan code, mouse button, or axis 0..2
+        int code = 0;     // scan code, mouse button or axis 0..2, PadButton
         int action = 0;
         std::string object;  // as written in the config (for scale lines)
     };
+    bool pressed(const Binding &b) const;
+    void padDefaults();
     static bool parseObject(Device dev, const std::string &obj, bool *axis, int *code);
     void setScale(Device dev, const std::string &obj, float scale);
 
@@ -114,11 +127,12 @@ private:
     std::vector<Binding> m_bindings;
     std::map<int, float> m_axisScale;      // mouse axis -> scale
     bool m_keys[256] = {};
-    bool m_trackKeyboard = false, m_trackMouse = false;
+    bool m_trackKeyboard = false, m_trackMouse = false, m_trackPad = false;
     std::vector<Tracked> m_tracked;
     bool m_buttons[8] = {};
     float m_delta[3] = {};
-    std::vector<int> m_pad;     // actions a gamepad holds down
+    std::vector<int> m_padButtons;  // a gamepad's buttons held down
+    std::vector<int> m_padStick;    // actions its left stick gives
     float m_look[2] = {};
     float m_wheel = 0;          // part of a notch not yet counted
     int m_wheelWaiting[2] = {};  // notches up, down

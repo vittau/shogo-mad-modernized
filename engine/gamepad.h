@@ -1,10 +1,11 @@
-// Gamepads: turns sticks and buttons into the game's commands (Forward,
-// Fire...) and looking around while playing, and into the keys its menus know
-// (arrows, Enter, Escape) the rest of the time. Knows nothing of SDL:
-// shogo_main reads the pads.
+// Gamepads: the sticks move and look while playing, and the buttons do what
+// they're bound to (Input, device "##gamepad"). The rest of the time both are
+// the keys the game's menus know (arrows, Enter, Escape). Knows nothing of
+// SDL: shogo_main reads the pads.
 #ifndef SHOGO_ENGINE_GAMEPAD_H
 #define SHOGO_ENGINE_GAMEPAD_H
 
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -15,23 +16,37 @@ enum PadButton {
     PadLB, PadRB, PadLT, PadRT,
     PadBack, PadStart, PadL3, PadR3,
     PadUp, PadDown, PadLeft, PadRight,
+    PadL4, PadR4, PadL5, PadR5,  // on the back, where the pad has them and Steam passes them on
     PadButtonCount
 };
+
+// Their names in autoexec.cfg and the gamepad menu, as on a Steam Deck: "A",
+// "L1", "D-pad Up". padButton is the reverse (any case), -1 if unknown.
+const char *padButtonName(int button);
+int padButton(const std::string &name);
 
 struct PadState {
     bool button[PadButtonCount] = {};
     float leftX = 0, leftY = 0, rightX = 0, rightY = 0;  // -1..1, + is right and down
 };
 
+enum class PadMode {
+    Play,   // the game takes commands (in a world, no menu)
+    Menus,  // menus, dialogs, movies and cutscenes
+    Bind,   // a menu waits for a button to bind; Start calls it off
+};
+
 class Gamepad {
 public:
     struct Output {
-        std::vector<const char *> commands;      // held now, by the config's action names
+        std::vector<const char *> commands;      // the left stick's, by the config's action names
+        std::vector<int> buttons;                // held as bound buttons (Play)
+        std::vector<int> pressed;                // pressed just now (Bind)
         std::vector<std::pair<int, int>> keys;   // virtual-key code; 1 pressed, 2 repeated, 0 released
         float yaw = 0, pitch = 0;                // radians to turn this frame, + is right and down
     };
-    // Once a frame. `playing`: the game takes commands (in a world, no menu).
-    Output update(const PadState &pad, bool playing, double dt, float sensitivity = 1);
+    // Once a frame.
+    Output update(const PadState &pad, PadMode mode, double dt, float sensitivity = 1);
 
 private:
     struct Key {
@@ -39,7 +54,7 @@ private:
         double repeat = 0;   // seconds to its next repeat
     };
     bool m_was[PadButtonCount] = {};
-    bool m_command[PadButtonCount] = {};  // pressed while playing: acts until let go
+    bool m_bound[PadButtonCount] = {};  // pressed while playing: acts until let go
     Key m_key[PadButtonCount];
     bool m_stickReady = true;  // for the menus: false until a stick pushed in play is let go
 };

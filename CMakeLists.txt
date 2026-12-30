@@ -94,7 +94,7 @@ list(REMOVE_ITEM SHOGO_CSHELL_SOURCES ClientShellDLL/NetStart.cpp ClientShellDLL
      ClientShellDLL/WinUtil.cpp ClientShellDLL/KeyFixes.cpp ClientShellDLL/CreditsWin.cpp)
 list(TRANSFORM SHOGO_CSHELL_SOURCES PREPEND "${SHOGO_PREPARED_DIR}/")
 list(APPEND SHOGO_CSHELL_SOURCES src/game/NetStart_native.cpp src/game/WinUtil_native.cpp
-     src/game/KeyFixes_native.cpp src/game/CreditsWin_native.cpp src/game/EnemyMenu.cpp)
+     src/game/KeyFixes_native.cpp src/game/CreditsWin_native.cpp src/game/EnemyMenu.cpp src/game/GamepadMenu.cpp)
 add_library(shogo_cshell MODULE ${SHOGO_CSHELL_SOURCES})
 target_include_directories(shogo_cshell PRIVATE "${SHOGO_PREPARED_DIR}/ClientShellDLL")
 target_link_libraries(shogo_cshell PRIVATE shogo_game_flags shogo_compat)
