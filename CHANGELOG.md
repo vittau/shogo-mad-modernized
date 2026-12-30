@@ -7,6 +7,12 @@ players. The Release workflow refuses to publish a version that has no section.
 
 - **Mechs crush what they step on.** Walking or driving a mech over people and small
   parked cars destroys them again. They used to come through it unharmed.
+- **Linux and the Steam Deck.** A first version for 64-bit PCs, drawing with Vulkan. The
+  launcher finds the game in your Steam library, or GOG's installer in Downloads. See
+  the [Linux guide](docs/linux.md).
+- **Gamepads.** Play and use the menus with a gamepad, on the Mac too. The buttons are
+  listed in the [Linux guide](docs/linux.md#controls).
+- In a yes/no question, Enter is yes and Escape is no, as well as Y and N.
 
 ## 1.1
 

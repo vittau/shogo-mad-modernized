@@ -160,7 +160,8 @@ Select **Native** to return to a single display.
 ## Controls
 
 Modern WASD-and-mouse controls out of the box; the original game's keys still work too.
-Every key can be changed in the game's **Options** menu.
+Every key can be changed in the game's **Options** menu. Gamepads work as well: see
+[their buttons](docs/linux.md#controls).
 
 | Action | Key |
 |---|---|
@@ -175,6 +176,11 @@ Every key can be changed in the game's **Options** menu.
 | Walk (you run by default) | Hold Shift |
 | Quick save / quick load | F6 / F7 |
 | Skip a movie | Escape |
+
+## Linux and the Steam Deck
+
+This fork is about bringing Shogo to Linux, the Steam Deck first. It's early: the
+[Linux guide](docs/linux.md) says how to install and play it.
 
 ## What's not there yet
 
