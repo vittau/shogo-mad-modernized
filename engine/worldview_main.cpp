@@ -10,6 +10,7 @@
 #include "engine/render_gpu.h"
 #include "engine/render_world.h"
 
+#include <algorithm>
 #include <SDL3/SDL.h>
 
 #include <chrono>
