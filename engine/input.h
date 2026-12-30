@@ -32,6 +32,10 @@ public:
         if (down && m_trackMouse) m_tracked.push_back({true, button});
     }
     void mouseMotion(float dx, float dy) { m_delta[0] += dx; m_delta[1] += dy; }
+    // A gamepad: the commands it holds down now, by the config's names for
+    // them, and looking around (radians; not scaled like the mouse).
+    void padCommands(const std::vector<const char *> &names);
+    void look(float yaw, float pitch) { m_look[0] += yaw; m_look[1] += pitch; }
     // Wheel movement in notches (+ away from the player). It moves the Z axis
     // (120 per notch, like DirectInput) and presses the wheel buttons
     // (kWheelUp / kWheelDown), one frame per notch: see step().
@@ -114,6 +118,8 @@ private:
     std::vector<Tracked> m_tracked;
     bool m_buttons[8] = {};
     float m_delta[3] = {};
+    std::vector<int> m_pad;     // actions a gamepad holds down
+    float m_look[2] = {};
     float m_wheel = 0;          // part of a notch not yet counted
     int m_wheelWaiting[2] = {};  // notches up, down
 };

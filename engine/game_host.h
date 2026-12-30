@@ -5,6 +5,7 @@
 
 #include "engine/client_api.h"
 #include "engine/client_game.h"
+#include "engine/gamepad.h"
 
 #include <functional>
 #include <string>
@@ -47,11 +48,17 @@ public:
     void mouseMotion(float dx, float dy);
     void mouseButton(int button, bool down);
     void mouseWheel(float notches);
+    // The gamepad as it is now (nothing held if there's none), once before each
+    // frame. Its look speed: console variable GamepadSensitivity (1).
+    void gamepad(const PadState &pad, double dt);
     // True while the game wants mouse look (in a world, input enabled).
     bool wantsMouseCapture() const;
     // True while a menu waits for a mouse button to bind (the keyboard menu).
     bool wantsMouseButtons() const { return session.input.trackingMouse(); }
     bool quitRequested() const { return client.quitRequested; }
+
+private:
+    Gamepad m_pad;
 };
 
 }  // namespace shogo

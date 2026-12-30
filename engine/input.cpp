@@ -273,6 +273,7 @@ int Input::actionId(const std::string &name) const
 bool Input::isCommandOn(int action) const
 {
     if (!enabled) return false;
+    if (std::find(m_pad.begin(), m_pad.end(), action) != m_pad.end()) return true;
     for (const Binding &b : m_bindings) {
         if (b.action != action || b.axis) continue;
         if (b.device == Keyboard ? m_keys[b.code & 255] : (b.code < 8 && m_buttons[b.code])) return true;
@@ -289,7 +290,16 @@ std::vector<int> Input::activeCommands() const
         bool on = b.device == Keyboard ? m_keys[b.code & 255] : (b.code < 8 && m_buttons[b.code]);
         if (on && std::find(out.begin(), out.end(), b.action) == out.end()) out.push_back(b.action);
     }
+    for (int action : m_pad)
+        if (std::find(out.begin(), out.end(), action) == out.end()) out.push_back(action);
     return out;
+}
+
+void Input::padCommands(const std::vector<const char *> &names)
+{
+    m_pad.clear();
+    for (const char *name : names)
+        if (int id = actionId(name); id != INT32_MIN && id >= 0) m_pad.push_back(id);
 }
 
 void Input::axisOffsets(float *offsets)
@@ -303,7 +313,9 @@ void Input::axisOffsets(float *offsets)
             auto s = m_axisScale.find(b.code);
             offsets[-b.action - 1] += m_delta[b.code] * (s == m_axisScale.end() ? 1.0f : s->second);
         }
+    if (enabled) offsets[0] += m_look[0], offsets[1] += m_look[1];
     m_delta[0] = m_delta[1] = m_delta[2] = 0;
+    m_look[0] = m_look[1] = 0;
 }
 
 void Input::mouseWheel(float notches)
@@ -337,6 +349,8 @@ void Input::clear()
     memset(m_keys, 0, sizeof(m_keys));
     memset(m_buttons, 0, sizeof(m_buttons));
     m_delta[0] = m_delta[1] = m_delta[2] = 0;
+    m_pad.clear();
+    m_look[0] = m_look[1] = 0;
     m_wheel = 0;
     m_wheelWaiting[0] = m_wheelWaiting[1] = 0;
 }

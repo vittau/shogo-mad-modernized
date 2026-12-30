@@ -32,7 +32,7 @@ jobs:
       - name: Install the tools and libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends clang ninja-build glslang-tools \
+          sudo apt-get install -yq --no-install-recommends clang ninja-build glslang-tools patchelf imagemagick \
             libfreetype-dev liblzma-dev zlib1g-dev fonts-liberation mesa-vulkan-drivers libvulkan1 xvfb \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgbm-dev libdrm-dev \
@@ -84,6 +84,47 @@ jobs:
           xvfb-run -a ./build/shogo-render-compare --out "$RUNNER_TEMP/compare" || status=$?
           [ "$status" != 77 ] || { echo "::error::no Vulkan device: the renderer wasn't tested"; exit 1; }
           exit $status
+
+      # Both game modules, every symbol they need resolved now rather than on first use.
+      - name: Load the game modules
+        run: |
+          python3 -I -c 'import ctypes, os, sys; [ctypes.CDLL(os.path.abspath(p), mode=os.RTLD_NOW | os.RTLD_LOCAL) for p in sys.argv[1:]]; print("both load")' \
+            build/object.lto.so build/cshell.so
+
+      - name: Pack
+        run: |
+          tools/make_linux.sh build "$HOME/sdl3" "dist/Shogo-linux-x86_64-$(git rev-parse --short HEAD).tar.gz"
+          mkdir -p "$RUNNER_TEMP/unpacked"
+          tar -C "$RUNNER_TEMP/unpacked" -xzf dist/*.tar.gz
+          find "$RUNNER_TEMP/unpacked" -type f | sort
+
+      # From its own folder, with our SDL3 out of reach anywhere else.
+      - name: Test the package (launcher)
+        run: |
+          cd "$RUNNER_TEMP/unpacked/Shogo"
+          mv "$HOME/sdl3" "$HOME/sdl3-away"
+          trap 'mv "$HOME/sdl3-away" "$HOME/sdl3"' EXIT
+          ldd shogo
+          ! ldd shogo | grep "not found"
+          SHOGO_LAUNCHER_SHOT="$RUNNER_TEMP/launcher.bmp@2" timeout 60 xvfb-run -a ./shogo
+          convert "$RUNNER_TEMP/launcher.bmp" "$RUNNER_TEMP/compare_launcher.png"
+
+      # SteamOS is built on Arch: the package has to start there, and to ask for
+      # no newer C library than SteamOS 3.7's (2.41).
+      - name: Test the package (Arch Linux)
+        run: |
+          need=$(objdump -T "$RUNNER_TEMP"/unpacked/Shogo/{shogo,object.lto.so,cshell.so,lib/libSDL3.so.0} | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)
+          echo "needs $need"
+          [ "${need#GLIBC_2.}" -le 41 ]
+          docker run --rm -v "$RUNNER_TEMP/unpacked/Shogo:/shogo:ro" archlinux:latest sh -c '
+            pacman -Sy --noconfirm --needed freetype2 xz zlib >/dev/null 2>&1
+            ldd /shogo/shogo; ! ldd /shogo/shogo | grep "not found" && /shogo/shogo --installer-list /etc/hostname 2>&1 | head -2'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shogo-linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
 
       - name: The renderer's pictures
         if: always()

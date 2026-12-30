@@ -7,6 +7,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
 #include <unistd.h>
@@ -228,13 +229,24 @@ const char *kRows[RowCount] = {"Play", "Import from GOG...", "Import from Steam.
 // The Steam help under the menu: how to get the game with SteamCMD, a step
 // and a button each (copying the two Terminal commands, picking the folder
 // SteamCMD downloaded the game into). Each line fits the panel (44 chars).
+// On Linux Steam installs it like any Windows game, and the launcher finds it.
 enum Button { ButtonInstall, ButtonDownload, ButtonFolder, ButtonCount };
+#ifdef __APPLE__
+const char kPlatform[] = "macOS";
+const int kFirstButton = ButtonInstall;
 const char kSteamIntro[] = "Shogo on Steam is Windows-only. To get it:";
 const char *kSteps[ButtonCount] = {"1. Install SteamCMD with Homebrew (brew.sh):", "2. Download Shogo (add your Steam username):",
                                    "3. Pick the folder: Downloads/Shogo Steam"};
 // The copy buttons show what they copy (the download command is too long to
 // fit, so it's named), with a copy icon at their right end.
 const char *kButtons[ButtonCount] = {"brew install --cask steamcmd", "SteamCMD download command", "Choose the Shogo folder..."};
+#else
+const char kPlatform[] = "Linux";
+const int kFirstButton = ButtonFolder;
+const char kSteamIntro[] = "Install Shogo in Steam, then press Enter here.";
+const char *kSteps[ButtonCount] = {"", "", "Or, if it's somewhere else:"};
+const char *kButtons[ButtonCount] = {"", "", "Choose the Shogo folder..."};
+#endif
 
 // The copy icon: two overlapping pages; a tick for a moment after copying.
 void copyIcon(SDL_Renderer *r, float x, float y, Color c, bool copied)
@@ -286,6 +298,19 @@ void migrateLauncherSettings(const std::string &playerDir)
         if (fclose(out) == 0 && ok) remove(old.c_str());
     }
 }
+#ifndef __APPLE__
+// Where the game's output goes (nobody sees a terminal on a Steam Deck).
+std::string gameLog(const std::string &playerDir) { return playerDir.substr(0, playerDir.rfind('/')) + "/shogo.log"; }
+
+// GOG's installer, where a browser or a memory stick would have left it.
+std::string downloadedInstaller(const std::string &exe)
+{
+    std::vector<std::string> folders = {exe.substr(0, exe.rfind('/'))};
+    for (SDL_Folder f : {SDL_FOLDER_DOWNLOADS, SDL_FOLDER_DESKTOP, SDL_FOLDER_HOME})
+        if (const char *path = SDL_GetUserFolder(f)) folders.push_back(path);
+    return findGogInstaller(folders);
+}
+#endif
 const float kRowX = kArtW + 12, kRowY = 112, kRowH = 32, kRowW = kW - kArtW - 24;
 
 }  // namespace
@@ -377,7 +402,7 @@ int runLauncher(const std::string &exe)
     // SDL blocks the screen saver and display sleep by default, which suits the
     // game but not a launcher left open on the desktop.
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
@@ -484,7 +509,25 @@ int runLauncher(const std::string &exe)
             std::vector<char *> argv;
             for (std::string &a : args) argv.push_back(a.data());
             argv.push_back(nullptr);
-            if (posix_spawn(&game, args[0].c_str(), nullptr, nullptr, argv.data(), environ) != 0) {
+            posix_spawn_file_actions_t *actions = nullptr;
+#ifndef __APPLE__
+            posix_spawn_file_actions_t log;
+            posix_spawn_file_actions_init(&log);
+            std::error_code ec;
+            std::filesystem::create_directories(playerDir, ec);
+            if (!ec) {
+                posix_spawn_file_actions_addopen(&log, STDOUT_FILENO, gameLog(playerDir).c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+                posix_spawn_file_actions_adddup2(&log, STDOUT_FILENO, STDERR_FILENO);
+            }
+            actions = &log;
+#endif
+            const int failed = posix_spawn(&game, args[0].c_str(), actions, nullptr, argv.data(), environ);
+#ifndef __APPLE__
+            posix_spawn_file_actions_destroy(&log);
+            // The game's window alone, until it quits: a Steam Deck shows one at a time.
+            if (!failed) SDL_HideWindow(window);
+#endif
+            if (failed != 0) {
                 game = 0;
                 message = "Shogo couldn't be started.";
                 messageIsError = true;
@@ -495,6 +538,14 @@ int runLauncher(const std::string &exe)
             break;
         }
         case RowImport: {
+#ifndef __APPLE__
+            if (std::string found = downloadedInstaller(exe); !found.empty()) {
+                startImport(found);
+                break;
+            }
+            message = "No setup_shogo_*.exe in your Downloads folder. Put it there, or pick it.";
+            messageIsError = false;
+#endif
             static const SDL_DialogFileFilter filters[] = {{"GOG's Shogo installer (setup_shogo_*.exe)", "exe"}};
             const char *home = getenv("HOME");
             std::string downloads = std::string(home ? home : "") + "/Downloads";
@@ -505,7 +556,20 @@ int runLauncher(const std::string &exe)
             // The folder picker, with the steps to download the game behind it
             // (cancel the picker to read them).
             message.clear();
+#ifdef __APPLE__
             press(ButtonFolder);
+#else
+        {
+            const char *home = getenv("HOME");
+            std::string err, found = findSteamGame(home ? home : "", &err);
+            if (!found.empty()) {
+                startImport(found);
+            } else {
+                message = (err.empty() ? std::string("Shogo isn't installed in Steam") : err) + ".";
+                messageIsError = true;
+            }
+        }
+#endif
             break;
         case RowUninstall: {
             if (game > 0) {
@@ -546,7 +610,7 @@ int runLauncher(const std::string &exe)
     };
     auto buttonAt = [&](float x, float y) {
         if (!steamHelp || importer.busy()) return -1;
-        for (int i = 0; i < ButtonCount; ++i)
+        for (int i = kFirstButton; i < ButtonCount; ++i)
             if (x >= buttons[i].x && x < buttons[i].x + buttons[i].w && y >= buttons[i].y && y < buttons[i].y + buttons[i].h)
                 return i;
         return -1;
@@ -581,6 +645,7 @@ int runLauncher(const std::string &exe)
     }
     const Uint64 started = SDL_GetTicks();
 
+    std::vector<SDL_Gamepad *> pads;
     bool running = true;
     while (running) {
         SDL_Event e;
@@ -588,7 +653,20 @@ int runLauncher(const std::string &exe)
         bool got = SDL_WaitEventTimeout(&e, importer.busy() || game > 0 || waiting ? 50 : 250);
         while (got) {
             SDL_ConvertEventToRenderCoordinates(renderer, &e);
+            if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                // As the keys do; not while the game has the pad.
+                const Uint8 b = e.gbutton.button;
+                const SDL_Keycode key = b == SDL_GAMEPAD_BUTTON_DPAD_UP     ? SDLK_UP
+                                        : b == SDL_GAMEPAD_BUTTON_DPAD_DOWN ? SDLK_DOWN
+                                        : b == SDL_GAMEPAD_BUTTON_SOUTH || b == SDL_GAMEPAD_BUTTON_START ? SDLK_RETURN
+                                        : b == SDL_GAMEPAD_BUTTON_EAST && uninstallArmedAt ? SDLK_ESCAPE
+                                                                                           : SDLK_UNKNOWN;
+                if (game == 0 && key != SDLK_UNKNOWN) e.type = SDL_EVENT_KEY_DOWN, e.key.key = key;
+            }
             switch (e.type) {
+            case SDL_EVENT_GAMEPAD_ADDED:
+                if (SDL_Gamepad *pad = SDL_OpenGamepad(e.gdevice.which)) pads.push_back(pad);
+                break;
             case SDL_EVENT_QUIT: running = false; break;
             case SDL_EVENT_KEY_DOWN:
                 quitHoverSince = 0;
@@ -660,7 +738,13 @@ int runLauncher(const std::string &exe)
             if (waitpid(game, &status, WNOHANG) == game) {
                 game = 0;
                 bool crashed = WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0);
+#ifdef __APPLE__
                 message = crashed ? "Shogo stopped with an error (see the log in Console)." : "";
+#else
+                message = crashed ? "Shogo stopped with an error. Its log: " + tildePath(gameLog(playerDir)) : "";
+                SDL_ShowWindow(window);
+                SDL_RaiseWindow(window);
+#endif
                 messageIsError = crashed;
             }
         }
@@ -684,7 +768,7 @@ int runLauncher(const std::string &exe)
         fill(renderer, kArtW, 0, kW - kArtW, kH, kPanel);
         fill(renderer, kArtW, 0, 2, kH, kAccent);
         text(renderer, kPanelX, 32, "SHOGO", 4, kAccent);
-        text(renderer, kPanelX, 72, "MOBILE ARMOR DIVISION for macOS", 1, kDim);
+        text(renderer, kPanelX, 72, std::string("MOBILE ARMOR DIVISION for ") + kPlatform, 1, kDim);
         for (int i = 0; i < RowCount; ++i) {
             float y = kRowY + i * kRowH;
             bool sel = i == selected;
@@ -714,7 +798,7 @@ int runLauncher(const std::string &exe)
             if (steamHelp) {
                 text(renderer, kPanelX, y, kSteamIntro, 1, kText);
                 y += 20;
-                for (int i = 0; i < ButtonCount; ++i) {
+                for (int i = kFirstButton; i < ButtonCount; ++i) {
                     text(renderer, kPanelX, y, kSteps[i], 1, kDim);
                     y += 14;
                     buttons[i] = {kPanelX, y, kPanelW, 22};
@@ -729,8 +813,13 @@ int runLauncher(const std::string &exe)
                 paragraph(renderer, kPanelX, y, "Graphics settings and intro movies: Options, Display in the game.", kDim);
             else if (selected == RowImport)
                 paragraph(renderer, kPanelX, y,
+#ifdef __APPLE__
                           "Pick setup_shogo_-_mobile_armor_division_*.exe from GOG, or drop it on this window. "
                           "Nothing is installed or run.",
+#else
+                          "Put setup_shogo_-_mobile_armor_division_*.exe from GOG in your Downloads folder, then press "
+                          "Enter (or A). Nothing is installed or run.",
+#endif
                           kDim);
             else if (selected == RowUninstall && uninstallArmedAt)
                 paragraph(renderer, kPanelX, y,
@@ -758,6 +847,7 @@ int runLauncher(const std::string &exe)
         }
         SDL_RenderPresent(renderer);
     }
+    for (SDL_Gamepad *pad : pads) SDL_CloseGamepad(pad);
     // The game keeps running on its own if the launcher closes first.
     if (splash) SDL_DestroyTexture(splash);
     SDL_DestroyRenderer(renderer);

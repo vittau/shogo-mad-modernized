@@ -1,5 +1,7 @@
 #include "engine/rez_file.h"
 
+#include "shogo_win32.h"
+
 #include <set>
 
 #include <algorithm>
@@ -50,7 +52,9 @@ std::unique_ptr<RezFile> RezFile::open(const std::string &path, std::string *err
     };
     std::unique_ptr<RezFile> rez(new RezFile);
     rez->m_path = path;
-    rez->m_file = fopen(path.c_str(), "rb");
+    char onDisk[4096];  // the name's case may differ
+    shogo_native_path(path.c_str(), onDisk, sizeof onDisk);
+    rez->m_file = fopen(onDisk, "rb");
     if (!rez->m_file) return fail("cannot open");
 
     uint8_t hdr[kHeaderSize];

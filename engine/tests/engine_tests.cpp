@@ -29,6 +29,7 @@
 #include "engine/objects.h"
 #include "engine/server.h"
 #include "engine/input.h"
+#include "engine/gamepad.h"
 #include "engine/stub_support.h"
 #include "engine/savegame.h"
 #include "shogo_win32.h"
@@ -1367,6 +1368,72 @@ static void testInputConfigLines()
     input.endTrack();
 }
 
+// A gamepad: commands while playing, keys in menus, and no button doing both.
+static void testGamepad()
+{
+    using namespace shogo;
+    Gamepad pad;
+    PadState s;
+    auto has = [](const Gamepad::Output &o, const char *name) {
+        return std::any_of(o.commands.begin(), o.commands.end(), [&](const char *c) { return !strcmp(c, name); });
+    };
+    using Keys = std::vector<std::pair<int, int>>;
+    // In a menu: A is Enter; held on into the game, it doesn't jump.
+    s.button[PadA] = true;
+    CHECK(pad.update(s, false, 0.02).keys == (Keys{{0x0D, 1}}));
+    Gamepad::Output o = pad.update(s, true, 0.02);
+    CHECK(o.keys.empty() && o.commands.empty());
+    s.button[PadA] = false;
+    CHECK(pad.update(s, true, 0.02).keys == (Keys{{0x0D, 0}}));
+    s.button[PadA] = true;
+    o = pad.update(s, true, 0.02);
+    CHECK(o.keys.empty() && has(o, "Jump") && o.commands.size() == 1);
+    // A jump held into a menu isn't Enter there.
+    CHECK(pad.update(s, false, 0.02).keys.empty() && pad.update(s, false, 0.02).commands.empty());
+    s = {};
+    pad.update(s, true, 0.02);
+    // The stick: a little walks, all the way runs, diagonals are two commands.
+    s.leftY = -0.5f;
+    o = pad.update(s, true, 0.02);
+    CHECK(has(o, "Forward") && has(o, "Speed") && o.commands.size() == 2);
+    s.leftY = -0.8f, s.leftX = 0.8f;
+    o = pad.update(s, true, 0.02);
+    CHECK(has(o, "Forward") && has(o, "StrafeRight") && !has(o, "Speed"));
+    // Still pushed as a menu opens, it moves nothing there until let go.
+    CHECK(pad.update(s, false, 0.02).keys.empty());
+    s = {};
+    pad.update(s, false, 0.02);
+    s.leftY = 0.9f;
+    CHECK(pad.update(s, false, 0.02).keys == (Keys{{0x28, 1}}));
+    int repeats = 0;
+    for (int i = 0; i < 50; ++i)
+        for (auto k : pad.update(s, false, 0.02).keys) repeats += k == std::make_pair(0x28, 2);
+    CHECK(repeats >= 6 && repeats <= 8);  // a second: 0.4 s, then every 0.09 s
+    s = {};
+    CHECK(pad.update(s, false, 0.02).keys == (Keys{{0x28, 0}}));
+    // Looking: nothing near the middle, and the same turn at any frame rate.
+    s.rightX = 0.15f;
+    CHECK(pad.update(s, true, 0.02).yaw == 0);
+    s.rightX = 1;
+    float at50 = 0, at100 = 0;
+    for (int i = 0; i < 50; ++i) at50 += pad.update(s, true, 0.02).yaw;
+    for (int i = 0; i < 100; ++i) at100 += pad.update(s, true, 0.01).yaw;
+    CHECK(at50 > 3 && std::fabs(at50 - at100) < 0.01f);
+
+    Input input;
+    input.command({"AddAction", "Jump", "6"});
+    input.padCommands({"Jump", "NoSuchAction"});
+    CHECK(input.isCommandOn(6) && input.activeCommands() == std::vector<int>{6});
+    input.look(0.5f, -0.25f);
+    float off[3];
+    input.axisOffsets(off);
+    CHECK(off[0] == 0.5f && off[1] == -0.25f);
+    input.axisOffsets(off);
+    CHECK(off[0] == 0 && off[1] == 0);
+    input.enabled = false;
+    CHECK(!input.isCommandOn(6) && input.activeCommands().empty());
+}
+
 static bool near(const DVector &a, float x, float y, float z) { return std::fabs(a.x - x) + std::fabs(a.y - y) + std::fabs(a.z - z) < 1e-4f; }
 
 static void testRotations()
@@ -1509,6 +1576,39 @@ static void testSteamFolderImport()
     CHECK(!shogo::importFromGameFolder(root.string() + "/nothing", (root / "Other").string(), player.string(), nullptr,
                                        &err) &&
           !err.empty());
+    fs::remove_all(root);
+}
+
+// Linux: Shogo where Steam put it, whatever the case of its files' names, and
+// GOG's installer among the downloads.
+static void testFindGame()
+{
+    namespace fs = std::filesystem;
+    fs::path root = fs::temp_directory_path() / ("shogo-find-test-" + std::to_string(getpid()));
+    fs::remove_all(root);
+    auto write = [](const fs::path &p, const std::string &s) {
+        fs::create_directories(p.parent_path());
+        std::ofstream(p, std::ios::binary) << s;
+    };
+    fs::path steam = root / ".local/share/Steam/steamapps", card = root / "card/steamapps", game = card / "common/Shogo MAD";
+    std::string err;
+    CHECK(shogo::findSteamGame(root.string(), &err).empty() && err.empty());
+    write(steam / "libraryfolders.vdf", "\"libraryfolders\"\n{\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"" + (root / "card").string() + "\"\n\t}\n}\n");
+    write(card / "appmanifest_610860.acf", "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Shogo MAD\"\n}\n");
+    write(game / "Shogo.rez", "rez");
+    write(game / "Sound.rez", "sound");
+    CHECK(shogo::findSteamGame(root.string(), &err).empty() && err.find("hasn't finished") != std::string::npos);
+    write(card / "appmanifest_610860.acf", "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Shogo MAD\"\n}\n");
+    err.clear();
+    CHECK(shogo::findSteamGame(root.string(), &err) == game.string());
+    CHECK(shogo::importFromGameFolder(game.string(), (root / "Game").string(), (root / "Player").string(), nullptr, &err));
+    CHECK(shogo::hasGameData((root / "Game").string()));
+
+    CHECK(shogo::findGogInstaller({(root / "Downloads").string()}).empty());
+    write(root / "Downloads/setup_shogo_notes.txt", "x");
+    write(root / "Downloads/Setup_Shogo_-_mobile_armor_division_2.2.exe", "x");
+    CHECK(shogo::findGogInstaller({root.string(), (root / "Downloads").string()}) ==
+          (root / "Downloads/Setup_Shogo_-_mobile_armor_division_2.2.exe").string());
     fs::remove_all(root);
 }
 
@@ -1810,6 +1910,7 @@ int main()
     testParse();
     testConsoleVars();
     testInputConfigLines();
+    testGamepad();
     testRotations();
     testMessages();
     testCollision();
@@ -1820,6 +1921,7 @@ int main()
     testDynamicLights();
     testSound();
     testSteamFolderImport();
+    testFindGame();
     testOldGameDataMove();
     if (const char *dir = getenv("SHOGO_DATA")) {
         printf("Game data tests using %s\n", dir);

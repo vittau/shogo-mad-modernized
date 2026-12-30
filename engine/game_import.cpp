@@ -2,6 +2,7 @@
 
 #include "engine/inno_setup.h"
 #include "engine/pe_resources.h"
+#include "shogo_win32.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -16,10 +17,18 @@ namespace {
 const char kMarker[] = ".shogo-import";  // written when an import has finished
 const char kSteamIcon[] = "shogo-icon.ico";  // Start.exe's icon, from a Steam import
 
+// The game's file `p`, whatever the case its name has on disk ("Shogo.rez").
+std::filesystem::path onDisk(const std::filesystem::path &p)
+{
+    char buf[4096];
+    shogo_native_path(p.c_str(), buf, sizeof buf);
+    return buf;
+}
+
 bool isFile(const std::filesystem::path &p)
 {
     std::error_code ec;
-    return std::filesystem::is_regular_file(p, ec);
+    return std::filesystem::is_regular_file(onDisk(p), ec);
 }
 
 std::string lower(std::string s)
@@ -116,7 +125,67 @@ bool isGameFolder(const std::filesystem::path &folder, std::string *why)
     return true;
 }
 
+// The value of a line `"key"  "value"` in Steam's text files; empty if it's another line.
+std::string vdfValue(const std::string &line, const std::string &key)
+{
+    size_t a = line.find('"' + key + '"');
+    if (a == std::string::npos) return "";
+    a = line.find('"', a + key.size() + 2);
+    if (a == std::string::npos) return "";
+    std::string value;
+    for (size_t i = a + 1; i < line.size() && line[i] != '"'; ++i) {
+        if (line[i] == '\\' && i + 1 < line.size()) ++i;
+        value += line[i];
+    }
+    return value;
+}
+
 }  // namespace
+
+std::string findSteamGame(const std::string &home, std::string *err)
+{
+    namespace fs = std::filesystem;
+    std::vector<fs::path> libraries;
+    for (const char *steam : {"/.local/share/Steam", "/.steam/steam", "/.var/app/com.valvesoftware.Steam/.local/share/Steam"}) {
+        libraries.push_back(home + steam);
+        std::ifstream list(libraries.back() / "steamapps" / "libraryfolders.vdf");
+        for (std::string line; std::getline(list, line);)
+            if (std::string path = vdfValue(line, "path"); !path.empty()) libraries.push_back(path);
+    }
+    for (const fs::path &library : libraries) {
+        std::ifstream acf(library / "steamapps" / "appmanifest_610860.acf");
+        std::string dir, state;
+        for (std::string line; std::getline(acf, line);) {
+            if (std::string v = vdfValue(line, "installdir"); !v.empty()) dir = v;
+            if (std::string v = vdfValue(line, "StateFlags"); !v.empty()) state = v;
+        }
+        if (dir.empty() || dir.find('/') != std::string::npos || dir == "..") continue;
+        fs::path game = library / "steamapps" / "common" / dir;
+        if (state == "4" && isFile(game / "SHOGO.REZ")) return game.string();
+        *err = "Steam hasn't finished downloading Shogo";
+    }
+    return "";
+}
+
+std::string findGogInstaller(const std::vector<std::string> &folders)
+{
+    namespace fs = std::filesystem;
+    fs::path best;
+    fs::file_time_type newest;
+    for (const std::string &folder : folders) {
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(folder, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            std::string name = lower(it->path().filename().string());
+            if (name.rfind("setup_shogo", 0) != 0 || name.size() < 4 || name.compare(name.size() - 4, 4, ".exe") != 0) continue;
+            std::error_code timeEc;
+            fs::file_time_type time = it->last_write_time(timeEc);
+            if (!isFile(it->path()) || (!best.empty() && time <= newest)) continue;
+            best = it->path();
+            newest = time;
+        }
+    }
+    return best.string();
+}
 
 bool importFromGameFolder(const std::string &folder, const std::string &dir, const std::string &playerDir,
                           const std::function<void(float, const std::string &)> &progress, std::string *err)

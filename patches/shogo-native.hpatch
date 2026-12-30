@@ -746,10 +746,12 @@ file ClientShellDLL/OptionsMenu.cpp 91b277ac7c6731bd
 @ 24 0 -
 + [[24, 0, 3], "Enemy", [24, 17, 39], [24, 40, null]]
 @ 68 18 c3e6867df56456e9
-+ ["\t\t// Port: gamepads a", [73, 23, 26], "'t supported yet (the j", [73, 37, 44], " m", [73, 45, 48], " was for\n"]
++ ["\t\t// Port: the gamepad's buttons are fixed (the j", [68, 9, 16], " m", [68, 17, 20], " was for\n"]
 + ["\t\t// DirectInput j", [68, 9, 16], "s).\n"]
 + [[77, 2, null]]
-+ [[78, 2, 50], "\"Gamepad support is not implemented yet.\"", [78, 74, null]]
++ [[78, 2, 50], "\n"]
++ [[70, 0, 3], "\"S", [70, 14, 18], "s: move, look. RT: fire. LB/RB: weapon. \"\n"]
++ [[78, 0, 3], "\"A: jump. B: crouch. X: reload. Y: vehicle.\"", [78, 74, null]]
 @ 88 0 -
 + ["    {\n"]
 + ["        m_Enemy", [89, 9, 13], ".Reset(", [89, 40, null]]
@@ -816,6 +818,14 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + [[4154, 0, 3], [6469, 6, 37], " ", [4154, 3, 17], "Reload", [4154, 35, 38], "\n"]
 + ["\t\t}\n"]
 + ["\t\tbreak;\n"]
++ ["\n"]
+@ 4463 0 -
++ ["\t\t// Native port: Enter is yes and Escape no (a gamepad has no Y and N", [4463, 79, 83], "s).\n"]
++ [[4463, 0, 6], [4463, 28, 53], "\n"]
++ [[4464, 0, null]]
++ ["\t", [4463, 0, 5], [4463, 6, 23], ") ", [4463, 59, 63], [4463, 64, 76], ";\n"]
++ ["\t\t\telse ", [4463, 2, 5], [4463, 6, 17], "ESCAPE)", [4463, 79, 84], [4463, 85, 96], ";\n"]
++ ["\t\t}\n"]
 + ["\n"]
 @ 4837 1 8462d34db0703c5f
 + [[4835, 0, 4], "Native port: always run; the run key (shown as \"Walk\") walks", [4835, 13, 16], "ile held.\n"]

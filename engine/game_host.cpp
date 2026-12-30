@@ -203,6 +203,17 @@ void GameHost::keyUp(int vk)
 void GameHost::mouseMotion(float dx, float dy) { session.input.mouseMotion(dx, dy); }
 void GameHost::mouseButton(int button, bool down) { session.input.mouseButton(button, down); }
 void GameHost::mouseWheel(float notches) { session.input.mouseWheel(notches); }
+void GameHost::gamepad(const PadState &pad, double dt)
+{
+    const auto *v = session.vars.find("GamepadSensitivity");
+    Gamepad::Output out = m_pad.update(pad, wantsMouseCapture(), dt, v && v->number > 0 ? v->number : 1.0f);
+    for (const auto &[vk, down] : out.keys) {
+        if (down) keyDown(vk, down);
+        else keyUp(vk);
+    }
+    session.input.padCommands(out.commands);
+    session.input.look(out.yaw, out.pitch);
+}
 bool GameHost::wantsMouseCapture() const { return session.server.worldRunning && session.input.enabled; }
 
 }  // namespace shogo

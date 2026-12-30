@@ -2,7 +2,7 @@
 // (real functions where implemented, logging stubs elsewhere), drives startup
 // and a number of headless frames, and reports which engine calls the game made.
 //
-// Usage: shogo-probe [+var value ...] [--frames N] [--size WxH] [--movies] [--save-config] [--gpu [--smooth] [--msaa N] [--gpu-scale S] | --gpu-reference] [--time] [--fps N] [--screenshot out.png] [--audio-out out.wav] [--key VK@frame ...] [--click BUTTON@frame ...] [--wheel NOTCHES@frame ...] [--hold VK@from-to ...] [--mouse DX,DY@from-to ...]
+// Usage: shogo-probe [+var value ...] [--frames N] [--size WxH] [--movies] [--save-config] [--gpu [--smooth] [--msaa N] [--gpu-scale S] | --gpu-reference] [--time] [--fps N] [--screenshot out.png] [--audio-out out.wav] [--key VK@frame ...] [--click BUTTON@frame ...] [--wheel NOTCHES@frame ...] [--hold VK@from-to ...] [--mouse DX,DY@from-to ...] [--pad LX,LY,RX,RY[,BUTTON...]@from-to ...]
 //                    [--teleport X,Y,Z@frame ...]
 //                    <object.lto.dylib> <cshell.dylib>
 // Run it from the extracted game folder.
@@ -75,6 +75,8 @@ int main(int argc, char **argv)
     std::vector<KeyHold> holds;
     struct MouseMove { float dx, dy; int from, to; };
     std::vector<MouseMove> mouse;
+    struct PadHold { shogo::PadState pad; int from, to; };
+    std::vector<PadHold> pads;  // --pad LX,LY,RX,RY[,button...]@from-to (buttons: numbers of PadButton)
     struct Teleport { DVector pos; int frame; };
     std::vector<Teleport> teleports;  // puts the player (and its client mover) somewhere
     struct Trigger { std::string name; int frame; };
@@ -126,6 +128,16 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--mouse") && i + 1 < argc) {
             MouseMove m{};
             if (sscanf(argv[++i], "%f,%f@%d-%d", &m.dx, &m.dy, &m.from, &m.to) == 4) mouse.push_back(m);
+        } else if (!strcmp(argv[i], "--pad") && i + 1 < argc) {
+            PadHold p{};
+            const char *arg = argv[++i], *at = strchr(arg, '@');
+            int n = 0;
+            if (sscanf(arg, "%f,%f,%f,%f%n", &p.pad.leftX, &p.pad.leftY, &p.pad.rightX, &p.pad.rightY, &n) == 4 && at &&
+                sscanf(at, "@%d-%d", &p.from, &p.to) == 2) {
+                for (const char *b = arg + n; b && *b == ','; b = strpbrk(b + 1, ",@"))
+                    if (int k = atoi(b + 1); k >= 0 && k < shogo::PadButtonCount) p.pad.button[k] = true;
+                pads.push_back(p);
+            }
         } else if (!strcmp(argv[i], "--teleport") && i + 1 < argc) {
             Teleport t{};
             if (sscanf(argv[++i], "%f,%f,%f@%d", &t.pos.x, &t.pos.y, &t.pos.z, &t.frame) == 4) teleports.push_back(t);
@@ -141,7 +153,7 @@ int main(int argc, char **argv)
     }
     if (paths.size() != 2) {
         fprintf(stderr,
-                "usage: %s [+var value ...] [--frames N] [--size WxH] [--screenshot out.png] [--audio-out out.wav] [--key VK@frame ...] [--click BUTTON@frame ...] [--wheel NOTCHES@frame ...] [--hold VK@from-to ...] [--mouse DX,DY@from-to ...] [--trigger NAME[:MSG]@frame ...] [--watch NAME@every ...] <object.lto.dylib> <cshell.dylib>\n",
+                "usage: %s [+var value ...] [--frames N] [--size WxH] [--screenshot out.png] [--audio-out out.wav] [--key VK@frame ...] [--click BUTTON@frame ...] [--wheel NOTCHES@frame ...] [--hold VK@from-to ...] [--mouse DX,DY@from-to ...] [--pad LX,LY,RX,RY[,BUTTON...]@from-to ...] [--trigger NAME[:MSG]@frame ...] [--watch NAME@every ...] <object.lto.dylib> <cshell.dylib>\n",
                 argv[0]);
         return 2;
     }
@@ -227,8 +239,15 @@ int main(int argc, char **argv)
         }
         for (const MouseMove &m : mouse)
             if (i >= m.from && i < m.to) host.mouseMotion(m.dx, m.dy);
+        shogo::PadState pad;
+        for (const PadHold &p : pads)
+            if (i >= p.from && i < p.to) pad = p.pad;
         const auto frameStart = std::chrono::steady_clock::now();
-        for (int sub = 0; sub < fps / 30; ++sub) host.frame(1.0 / double(fps / 30 * 30));
+        for (int sub = 0; sub < fps / 30; ++sub) {
+            const double dt = 1.0 / double(fps / 30 * 30);
+            if (!pads.empty()) host.gamepad(pad, dt);
+            host.frame(dt);
+        }
         if (timing && i >= 30) {
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameStart).count();
             frameMs.push_back(ms);

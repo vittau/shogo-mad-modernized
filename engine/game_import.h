@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace shogo {
 
@@ -53,6 +54,15 @@ bool importFromGogInstaller(const std::string &installer, const std::string &dir
 // the player then picks that folder. Nothing looks for it on its own.
 extern const char kSteamCmdInstall[];   // the Homebrew command that installs SteamCMD
 extern const char kSteamCmdDownload[];  // the SteamCMD command, with a username to fill in
+
+// On Linux, Steam does install it (to run with Proton). The game's folder in
+// the player's Steam libraries, `home`/.local/share/Steam and those it lists
+// (SD cards...); empty if it isn't there, and *err says so if it's there but
+// still downloading.
+std::string findSteamGame(const std::string &home, std::string *err);
+
+// The newest of GOG's Shogo installers (setup_shogo_*.exe) in `folders`; empty if none.
+std::string findGogInstaller(const std::vector<std::string> &folders);
 
 // Copies the game out of Shogo's game folder from Steam (SteamCMD's download,
 // or steamapps/common/Shogo copied from a PC) into `dir`: `folder` itself must

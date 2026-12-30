@@ -6,6 +6,7 @@
 // The game modules (object.lto.dylib, cshell.dylib) sit next to the executable.
 #include "engine/game_host.h"
 #include "engine/game_import.h"
+#include "engine/gamepad.h"
 #include "engine/inno_setup.h"
 #include "engine/gpu_present.h"
 #include "engine/gpu_screen.h"
@@ -22,6 +23,8 @@
 #include <mach-o/dyld.h>
 #endif
 #include <unistd.h>
+
+#include <strings.h>
 
 #include <climits>
 #include <cmath>
@@ -84,6 +87,62 @@ int vkFromSDL(SDL_Keycode k)
     case SDLK_BACKSLASH: return 0xDC;     // VK_OEM_5
     default: return 0;
     }
+}
+
+// The connected gamepads, as one: whichever is in use counts.
+class Pads {
+public:
+    void added(SDL_JoystickID id)
+    {
+        if (SDL_Gamepad *pad = SDL_OpenGamepad(id)) {
+            m_pads.push_back(pad);
+            printf("Gamepad: %s\n", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "unnamed");
+        }
+    }
+    void removed(SDL_JoystickID id)
+    {
+        for (size_t i = 0; i < m_pads.size(); ++i)
+            if (SDL_GetGamepadID(m_pads[i]) == id) {
+                SDL_CloseGamepad(m_pads[i]);
+                m_pads.erase(m_pads.begin() + long(i));
+                return;
+            }
+    }
+    shogo::PadState read() const
+    {
+        static const SDL_GamepadButton kButtons[shogo::PadButtonCount] = {
+            SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
+            SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+            SDL_GAMEPAD_BUTTON_INVALID, SDL_GAMEPAD_BUTTON_INVALID,  // the triggers are axes
+            SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+            SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT};
+        shogo::PadState s;
+        for (SDL_Gamepad *pad : m_pads) {
+            auto axis = [&](SDL_GamepadAxis a) { return std::clamp(float(SDL_GetGamepadAxis(pad, a)) / 32767.0f, -1.0f, 1.0f); };
+            auto stick = [&](float &x, float &y, SDL_GamepadAxis ax, SDL_GamepadAxis ay) {
+                const float px = axis(ax), py = axis(ay);
+                if (std::hypot(px, py) > std::hypot(x, y)) x = px, y = py;
+            };
+            for (int i = 0; i < shogo::PadButtonCount; ++i)
+                if (kButtons[i] != SDL_GAMEPAD_BUTTON_INVALID) s.button[i] |= SDL_GetGamepadButton(pad, kButtons[i]);
+            s.button[shogo::PadLT] |= axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 0.3f;
+            s.button[shogo::PadRT] |= axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 0.3f;
+            stick(s.leftX, s.leftY, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY);
+            stick(s.rightX, s.rightY, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY);
+        }
+        return s;
+    }
+
+private:
+    std::vector<SDL_Gamepad *> m_pads;
+};
+
+// The Steam Deck, or another session with no desktop around the game: a
+// window there would only be stretched, so the game takes the whole screen.
+bool fullScreenOnly()
+{
+    const char *deck = getenv("SteamDeck"), *desktop = getenv("XDG_CURRENT_DESKTOP");
+    return (deck && !strcmp(deck, "1")) || (desktop && !strcasecmp(desktop, "gamescope"));
 }
 
 // This program's own path (inside Shogo.app: Contents/MacOS/shogo).
@@ -185,7 +244,7 @@ int main(int argc, char **argv)
         }
     }
 
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_AUDIO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
@@ -336,7 +395,7 @@ int main(int argc, char **argv)
         shogo::g_surround = false;
         shogo::spanPresentation(false);
         const int mode = g.mode;
-        if (mode == 3) {
+        if (mode == 3 || fullScreenOnly()) {
             SDL_SetWindowBordered(window, true);
             SDL_SetWindowFullscreen(window, true);
         } else {
@@ -381,14 +440,15 @@ int main(int argc, char **argv)
                 applyWindow(g);
                 applied = g;
             }
-            fprintf(stderr, "Metal renderer unavailable; drawing in software\n");
+            fprintf(stderr, "GPU renderer unavailable; drawing in software\n");
             return;
         }
         host.session.renderer.setBackend(std::move(backend));
         host.client.screenTarget = gpuScreen.get();
         host.client.rendererOnScreenTarget = true;
-        host.client.rendererName = "Metal";
-        printf("Renderer: Metal (textures %s, MSAA %d)\n", settings.smoothTextures ? "smooth" : "sharp", settings.msaa);
+        const char *api = strcmp(gpu.driver(), "vulkan") ? "Metal" : "Vulkan";
+        host.client.rendererName = api;
+        printf("Renderer: %s (textures %s, MSAA %d)\n", api, settings.smoothTextures ? "smooth" : "sharp", settings.msaa);
     };
     host.onConfigured = applyGraphics;
 
@@ -402,6 +462,7 @@ int main(int argc, char **argv)
 
     Uint64 last = SDL_GetTicksNS();
     bool running = true, captured = false;
+    Pads pads;
     while (running && !host.quitRequested()) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -410,6 +471,8 @@ int main(int argc, char **argv)
                 if (shogo::g_surround) host.session.vars.set("DisplayMode", "2");
                 break;
             case SDL_EVENT_QUIT: running = false; break;
+            case SDL_EVENT_GAMEPAD_ADDED: pads.added(e.gdevice.which); break;
+            case SDL_EVENT_GAMEPAD_REMOVED: pads.removed(e.gdevice.which); break;
             case SDL_EVENT_KEY_DOWN:
                 if (int vk = vkFromSDL(e.key.key)) host.keyDown(vk, e.key.repeat ? 2 : 1);
                 break;
@@ -450,6 +513,8 @@ int main(int argc, char **argv)
         Uint64 now = SDL_GetTicksNS();
         double dt = double(now - last) / 1e9;
         last = now;
+        // While another window has the focus, nothing is held.
+        host.gamepad(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS ? pads.read() : shogo::PadState(), std::min(dt, 0.1));
         applyGraphics();  // what the menus changed last frame
         if (gpuScreen && host.client.screen) {
             // The 3D at the window's pixel size: as many texture pixels per
