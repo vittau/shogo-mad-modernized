@@ -142,6 +142,13 @@ uint32_t Mixer::play(const PlaySoundInfo &info, EngineObject *attachTo, bool loc
     return v.id;
 }
 
+void Mixer::pause(bool paused)
+{
+    if (paused == m_paused) return;
+    m_paused = paused;
+    for (Voice &v : m_voices) v.held = paused && !v.menuMusic;
+}
+
 Mixer::Voice *Mixer::find(uint32_t id)
 {
     for (Voice &v : m_voices)
@@ -257,7 +264,7 @@ void Mixer::mix(int16_t *out, int frames)
     m_musicBuf.assign(size_t(frames) * 2, 0.0f);
     {
         for (Voice &v : m_voices) {
-            if (v.done || (m_paused && !v.menuMusic)) continue;
+            if (v.done || v.held) continue;
             auto &bus = v.menuMusic ? m_musicBuf : m_acc;
             float gl, gr;
             gains(v, gl, gr);

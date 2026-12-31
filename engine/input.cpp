@@ -343,7 +343,12 @@ bool Input::pressed(const Binding &b) const
 bool Input::isCommandOn(int action) const
 {
     if (!enabled) return false;
-    if (std::find(m_padStick.begin(), m_padStick.end(), action) != m_padStick.end()) return true;
+    return std::find(m_padStick.begin(), m_padStick.end(), action) != m_padStick.end() || isBoundOn(action);
+}
+
+bool Input::isBoundOn(int action) const
+{
+    if (!enabled) return false;
     for (const Binding &b : m_bindings)
         if (b.action == action && pressed(b)) return true;
     return false;

@@ -43,10 +43,12 @@ public:
         std::vector<int> buttons;                // held as bound buttons (Play)
         std::vector<int> pressed;                // pressed just now (Bind)
         std::vector<std::pair<int, int>> keys;   // virtual-key code; 1 pressed, 2 repeated, 0 released
+        float forward = 0, right = 0;            // the left stick's way, its length the speed (1 runs)
         float yaw = 0, pitch = 0;                // radians to turn this frame, + is right and down
     };
-    // Once a frame.
-    Output update(const PadState &pad, PadMode mode, double dt, float sensitivity = 1);
+    // Once a frame. The dead zones, 0 to 0.8, are how far each stick
+    // goes before it does anything in play.
+    Output update(const PadState &pad, PadMode mode, double dt, float sensitivity = 1, float leftDead = 0, float rightDead = 0);
 
 private:
     struct Key {
@@ -56,6 +58,7 @@ private:
     bool m_was[PadButtonCount] = {};
     bool m_bound[PadButtonCount] = {};  // pressed while playing: acts until let go
     Key m_key[PadButtonCount];
+    bool m_walks = false;      // the left stick is pushed no further than a walk
     bool m_stickReady = true;  // for the menus: false until a stick pushed in play is let go
 };
 

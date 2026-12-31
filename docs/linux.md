@@ -55,9 +55,15 @@ The others may send keys and mouse clicks instead of the gamepad's buttons. The 
 L1, R1, L2 and R2 are LB, RB, LT and RT on an Xbox pad; View and Menu are its Back and
 Start.
 
+The further the left stick is pushed, the faster you go, evenly up to a run at nine tenths of
+the way.
+
 **Options > gamepad** changes any of these but the sticks and Menu. It also has the look
 speed, inverted looking, and whether the right stick looks both ways, only sideways or
-only up and down. Choose an action with A, then press its new button; X leaves it without
+only up and down. **Left dead zone** and **right dead zone** are how far each stick goes
+before it does anything, 0% to begin with, so that Steam Input's own settings are all that
+counts on the Deck. With another gamepad, raise them if you walk or turn with the sticks let
+go. Choose an action with A, then press its new button; X leaves it without
 one. Actions with no button to begin with are there too: each weapon, reload, turning
 around...
 

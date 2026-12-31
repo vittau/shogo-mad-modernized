@@ -122,6 +122,8 @@ bool objectNodeTransform(EngineObject *o, int node, Vec3 *pos, DRotation *rot);
 // Moves every attached object to its parent's node (attachments of `parent`
 // only, or all of them).
 void updateAttachments(EngineObject *parent = nullptr);
+// What is attached to `parent`.
+std::vector<EngineObject *> attachedTo(const EngineObject *parent);
 
 // Attachments as saved games keep them: parent and child by object id.
 struct AttachmentRecord {

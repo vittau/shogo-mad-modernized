@@ -50,7 +50,9 @@ public:
     float duration(uint32_t id) const;
     bool setPosition(uint32_t id, const DVector &pos);
     bool getPosition(uint32_t id, DVector *pos) const;
-    void pause(bool paused) { m_paused = paused; }
+    // Holds the sounds playing now. Those started meanwhile are the menus' own
+    // and play: held as well, all of them went off at once on going on.
+    void pause(bool paused);
     void setVolume(int percent) { m_volume = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
     int volume() const { return m_volume; }
     void setListener(const Vec3 &pos, const Vec3 &right);
@@ -82,6 +84,7 @@ private:
         uint32_t id = 0;
         std::shared_ptr<SoundData> data;
         double pos = 0;  // in source samples
+        bool held = false;  // by pause
         DDWORD flags = 0;
         float volume = 1;
         float inner = 0, outer = 0;

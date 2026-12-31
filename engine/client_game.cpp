@@ -1340,6 +1340,7 @@ bool GameSession::writeConfigFile(const std::string &name)
     auto quoted = [](const std::string &s) { return "\"" + s + "\""; };
     std::string text;
     for (const auto &[key, v] : vars.all()) {
+        if (!v->saved) continue;
         std::string value = v->value;
         auto cl = commandLineVars.find(key);
         if (cl != commandLineVars.end()) {
@@ -1447,6 +1448,9 @@ void GameSession::update(double dt)
         if (shell->SpecialEffectNotify) shell->SpecialEffectNotify(shell, nullptr, toReadHandle(m.get()));
         m->magic = 0;
     }
+
+    // Effects and the client's own models are part of the world, and wait with it.
+    if (server.paused) return;
 
     updateEffects((float)dt);
 

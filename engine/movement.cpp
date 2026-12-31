@@ -1,6 +1,7 @@
 #include "engine/movement.h"
 
 #include "engine/math3d.h"
+#include "engine/model.h"
 #include "engine/server.h"
 
 #include <algorithm>
@@ -122,8 +123,9 @@ void addModelTris(Server &s, EngineObject *o, const Placement &p, const Vec3 &mn
 // still be passed under (see gather).
 constexpr float kOverhangSqueeze = 8.0f;
 
-// Everything `mover` could hit within [mn, mx].
-void gather(Server &s, EngineObject *mover, const Vec3 &mn, const Vec3 &mx, std::vector<SweepTri> &out)
+// Everything `mover` could hit within [mn, mx], but `except`.
+void gather(Server &s, EngineObject *mover, const Vec3 &mn, const Vec3 &mx, std::vector<SweepTri> &out,
+            const EngineObject *except = nullptr)
 {
     std::vector<int> idx;
     bool world = !(mover->flags & FLAG_GOTHRUWORLD);
@@ -133,7 +135,7 @@ void gather(Server &s, EngineObject *mover, const Vec3 &mn, const Vec3 &mx, std:
         for (int i : idx) out.push_back({m.tris()[i], s.worldObject});
     }
     for (EngineObject *o : objects().all()) {
-        if (o == mover || o->removed) continue;
+        if (o == mover || o == except || o->removed) continue;
         if (isWorldModel(o)) {
             if (!world || o->bsp <= 0 || size_t(o->bsp) >= s.collisionModels.size()) continue;
             if (!(o->flags & FLAG_SOLID) || (o->flags & FLAG_SKYOBJECT) || o->type == OT_CONTAINER) continue;
@@ -259,6 +261,43 @@ Vec3 slide(Server &s, EngineObject *o, const std::vector<SweepTri> &tris, const 
 }
 
 
+// A walker without gravity is on a ladder (or swimming), and goes up and down
+// along what it leans on. Our ellipsoid's belly settles about a unit deep
+// between a ladder's rungs, and the next rung then holds it: looking up less
+// than some 45 degrees, the player hung at the foot of 16_Slums' ladder. So
+// where something beside it keeps it from its height: a little away from that,
+// up (or down), and back until it touches.
+constexpr float kLeanBack = 4.0f;
+
+Vec3 climb(const std::vector<SweepTri> &tris, const Vec3 &radii, const Vec3 &from, const Vec3 &move, const Vec3 &end,
+           std::vector<SweepHit> &hits)
+{
+    const float wanted = std::fabs(move.y), got = move.y > 0 ? end.y - from.y : from.y - end.y;
+    if (wanted < 1e-3f || got > wanted * 0.95f) return end;
+    Vec3 away{0, 0, 0};
+    for (const SweepHit &h : hits)
+        if (std::fabs(h.normal.y) < 0.9f) away = away + Vec3{h.normal.x, 0, h.normal.z};
+    const float len = length(away);
+    if (len < 0.01f) return end;
+    const Vec3 off = collideAndSlide(tris, radii, from, away * (kLeanBack / len), nullptr);
+    const Vec3 along = collideAndSlide(tris, radii, off, {0, move.y, 0}, nullptr);
+    // Straight back: sliding would settle it between the rungs again.
+    const Vec3 back{from.x + move.x - along.x, 0, from.z + move.z - along.z};
+    const float reach = length(back);
+    Vec3 to = along;
+    if (reach > 0.01f) {
+        const SweepHit h = sweepEllipsoid(tris, radii, along, back);
+        to = along + back * (h.hit ? std::max(0.0f, h.distance - 0.05f) / reach : 1.0f);
+    }
+    if ((move.y > 0 ? to.y - from.y : from.y - to.y) < got + 0.01f) return end;
+    // What it leans on stops only the speed going into it, not the climb.
+    for (SweepHit &h : hits) {
+        const float side = std::sqrt(h.normal.x * h.normal.x + h.normal.z * h.normal.z);
+        if (std::fabs(h.normal.y) < 0.9f) h.normal = Vec3{h.normal.x / side, 0, h.normal.z / side};
+    }
+    return to;
+}
+
 bool solidWorldModel(Server &s, const EngineObject *o)
 {
     return isWorldModel(o) && o->type != OT_CONTAINER && (o->flags & FLAG_SOLID) && !(o->flags & FLAG_SKYOBJECT) &&
@@ -267,9 +306,9 @@ bool solidWorldModel(Server &s, const EngineObject *o)
 
 }  // namespace
 
-void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport);
-
 namespace {
+
+void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport, const EngineObject *except);
 
 // A solid world model moving from `from` (already at its new place) pushes
 // what it runs into along with it: a lever swinging down onto the player, a
@@ -307,12 +346,26 @@ void pushObjects(Server &s, EngineObject *model, const DVector &from)
         if (tris.empty()) continue;
         SweepHit h = sweepEllipsoid(tris, radii, ahead, dir * -reach);
         if (!h.hit || h.distance >= reach - 0.01f) continue;
-        moveObject(s, p, dv(at + dir * (reach - h.distance)), false);
+        // Not against the model itself: having gone further into it than it is
+        // thick (a lift's 8-unit platform at 512 units/s, any frame longer than
+        // 1/64 s), the object would be held down by the platform's underside,
+        // and the lift went up through whoever stood on it.
+        moveObject(s, p, dv(at + dir * (reach - h.distance)), false, model);
     }
 }
-}  // namespace
 
-void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport)
+// What rides on a world model (a door's or lift's own trigger box) touches
+// what it's carried into, or past, as if it had moved itself.
+void carriedTouches(Server &s, EngineObject *model, const Vec3 &from)
+{
+    updateAttachments(model);
+    for (EngineObject *child : attachedTo(model))
+        if (child->magic == EngineObject::kMagic && (child->flags & FLAG_TOUCH_NOTIFY))
+            overlapTouches(s, child, v3(child->pos) - (v3(model->pos) - from), Vec3{0, 0, 0});
+}
+
+// `except`: a world model it doesn't collide with.
+void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport, const EngineObject *except)
 {
     if (!o || o->removed) return;
     Vec3 from = v3(o->pos), to = v3(target);
@@ -323,14 +376,28 @@ void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport
         const DVector was = o->pos;
         o->pos = target;
         if (!isWorldModel(o)) overlapTouches(s, o, from, velocity);
-        else if (!teleport && s.world && solidWorldModel(s, o)) pushObjects(s, o, was);
+        else if (!teleport && s.world) {
+            if (solidWorldModel(s, o)) pushObjects(s, o, was);
+            if (!o->clientOnly && !o->removed) carriedTouches(s, o, from);
+        }
         return;
     }
     Vec3 move = to - from;
     if (dot(move, move) < 1e-8f) {
+        // Staying put touches what's there once, not again every frame. The
+        // game sends the player's position every frame, moved or not, and
+        // its triggers count each touch: the one on 14_Maritropa1's bridge
+        // starts a cutscene that stops the player inside it, and may fire
+        // again (TriggerDelay 0.001), so the scene played over and over.
+        auto same = [](const DVector &a, const DVector &b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+        if (o->resting && same(o->pos, o->restPos) && same(o->dims, o->restDims)) return;
+        o->resting = true;
+        o->restPos = o->pos;
+        o->restDims = o->dims;
         overlapTouches(s, o, from, velocity);
         return;
     }
+    o->resting = false;
     Vec3 radii = radiiOf(o);
 
     // Leave room for a stair step in the gathered geometry.
@@ -339,12 +406,16 @@ void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport
     queryBox(from, to, radii, &mn, &mx);
     mx.y += stepHeight;
     std::vector<SweepTri> tris;
-    gather(s, o, mn, mx, tris);
+    gather(s, o, mn, mx, tris, except);
 
     std::vector<SweepHit> hits;
     Vec3 end = (o->flags & FLAG_STAIRSTEP) && !(o->flags & FLAG_NOSLIDING)
                    ? walkMove(tris, radii, from, move, stepHeight, hits)
                    : slide(s, o, tris, radii, from, move, hits);
+    // (Climbing is going the way the player pushes: one bobbing down against a
+    // ledge at the ladder's top, pushing up, is getting onto it.)
+    if ((o->flags & FLAG_STAIRSTEP) && !(o->flags & FLAG_GRAVITY) && o->accel.y * move.y > 0)
+        end = climb(tris, radii, from, move, end, hits);
     o->pos = dv(end);
     static bool trace = getenv("SHOGO_TRACE_MOVES") != nullptr;
     if (trace && o->clientOnly) {
@@ -397,6 +468,13 @@ void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport
         s.lastCollision.m_hPoly = INVALID_HPOLY;
         if (!o->removed) overlapTouches(s, o, from, velocity);
     }
+}
+
+}  // namespace
+
+void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport)
+{
+    moveObject(s, o, target, teleport, nullptr);
 }
 
 DVector integrateMotion(Server &s, EngineObject *o, float dt, float groundFriction)
@@ -581,7 +659,11 @@ bool intersectSegment(Server &s, IntersectQuery *q, IntersectInfo *info, bool cl
         }
         if (!(q->m_Flags & INTERSECT_OBJECTS)) continue;
         if (!(o->flags & FLAG_RAYHIT) && !(o->flags & FLAG_SOLID)) continue;
-        if (ignoreNonsolid && !(o->flags & FLAG_SOLID)) continue;
+        // FLAG_RAYHIT ("object is hit by raycasts") counts for more than
+        // IGNORE_NONSOLID: a shot passes both and is still meant to find what
+        // isn't solid but asks to be hit. Only so does the squeaky toy reach
+        // 17_Lost_Cat's cat, or gunfire a body on the ground; and the game
+        // filters liquids, which are such objects, out of these queries itself.
         if (clientSide ? (o->flags & FLAG_CLIENTNONSOLID) != 0 : o->clientOnly) continue;
         if (o->dims.x <= 0 && o->dims.y <= 0 && o->dims.z <= 0) continue;
         Vec3 d = to - from, c = v3(o->pos), e = v3(o->dims);

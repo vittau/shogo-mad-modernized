@@ -3,6 +3,29 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## linux-beta-2
+
+Fixes for what a playthrough on the Steam Deck ran into. Saves and settings carry on.
+
+- **Menus pause the game.** The level went on behind the menu, the mission log, dialogs
+  and the Pause key, and you could come back to find yourself dead.
+- **No more blast of sound on leaving a menu.** Its clicks were held back while the game was
+  paused, and all played at once.
+- **Walk as fast as you push.** The left stick goes smoothly from a creep to a run, in any
+  direction rather than eight. The run starts at nine tenths of the way, so holding it is
+  no work.
+- **The cat comes to the squeaky toy.** Shots passed through it (and through bodies on the
+  ground), so "Stray Cat" couldn't be finished.
+- **Fast lifts carry you.** They went up through whoever stood on them, as in the
+  Communications Facility.
+- **Ladders are climbable.** Looking only a little upwards, you hung at the bottom or crept
+  up, the slower the higher the frame rate, and slid back from the top.
+- **The bridge cutscene in Maritropa plays once.** It started over for as long as your mech
+  stood where it had begun.
+- **Dead zones.** **Options > gamepad** has one for each stick, in steps of 1%. They start
+  at 0, for setting them in Steam Input instead; the fixed 20% there used to be is gone. If
+  you walk or turn with the sticks let go, raise them.
+
 ## linux-beta-1
 
 The first Linux version, for the Steam Deck above all. It's a beta: it has been played on

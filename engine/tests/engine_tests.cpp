@@ -402,6 +402,134 @@ static void testTouchForce()
     }
 }
 
+// A lift as fast as 10_Comm2's under a player, and under one who stands still.
+static void testLift()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    // A platform 200 across and 8 thick, its top at 0.
+    shogo::WorldBsp slab;
+    slab.name = "lift";
+    const float r = 100, t = -8;
+    slab.points = {{-r, t, -r}, {r, t, -r}, {r, 0, -r}, {-r, 0, -r}, {-r, t, r}, {r, t, r}, {r, 0, r}, {-r, 0, r}};
+    const int faces[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 4, 7, 3}, {1, 2, 6, 5}, {3, 7, 6, 2}, {0, 1, 5, 4}};
+    const shogo::Vec3 normals[6] = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+    for (int f = 0; f < 6; ++f) {
+        shogo::WorldPlane plane{};
+        plane.normal = normals[f];
+        slab.planes.push_back(plane);
+        shogo::WorldSurface surface{};
+        surface.plane = uint32_t(f);
+        surface.flags = 1;  // solid
+        slab.surfaces.push_back(surface);
+        shogo::WorldPoly poly{};
+        poly.surface = uint32_t(f);
+        for (int i : faces[f]) {
+            shogo::WorldPolyVertex v{};
+            v.point = uint32_t(i);
+            poly.verts.push_back(v);
+        }
+        slab.polys.push_back(poly);
+    }
+    s.world->models.resize(1);
+    s.world->models.push_back(slab);
+    s.collisionModels.resize(2);
+    s.collisionModels[1].build(slab, 1);
+    EngineObject *lift = shogo::objects().create(false);
+    lift->type = OT_WORLDMODEL;
+    lift->bsp = 1;
+    lift->flags = FLAG_SOLID | FLAG_BOXPHYSICS | FLAG_GOTHRUWORLD;
+    EngineObject *player = shogo::objects().create(false);
+    player->type = OT_MODEL;
+    player->flags = FLAG_SOLID | FLAG_STAIRSTEP | FLAG_GRAVITY;
+    player->dims = DVector(22, 45, 22);
+    player->pos = DVector(0, 45.1f, 0);
+    for (float step : {4.0f, 9.4f, 18.8f, 40.0f}) {  // up to 40 units a frame
+        for (int i = 0; i < 10; ++i)
+            shogo::moveObject(s, lift, DVector(0, lift->pos.y + step, 0), false);
+        CHECK(player->pos.y - 45 > lift->pos.y - 0.01f && player->pos.y - 45 < lift->pos.y + 1);
+    }
+    shogo::objects().clear();
+}
+
+// Staying where it is, an object touches what's there once.
+static void testRestingTouches()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    ClassDef cls{};
+    cls.m_EngineMessageFn = [](LPBASECLASS, DDWORD msg, void *, DFLOAT) -> DDWORD {
+        g_touches += msg == MID_TOUCHNOTIFY;
+        return 0;
+    };
+    int game = 0;
+    EngineObject *trigger = shogo::objects().create(false), *player = shogo::objects().create(false);
+    trigger->cls = &cls;
+    trigger->game = reinterpret_cast<LPBASECLASS>(&game);
+    trigger->flags = FLAG_TOUCH_NOTIFY | FLAG_GOTHRUWORLD;
+    trigger->dims = DVector(16, 64, 256);
+    player->type = OT_MODEL;
+    player->flags = FLAG_SOLID | FLAG_STAIRSTEP;
+    player->dims = DVector(22, 40, 22);
+    g_touches = 0;
+    auto move = [&](float x) { shogo::moveObject(s, player, DVector(x, 0, 0), false); };
+    for (int i = 0; i < 100; ++i) move(0);
+    CHECK(g_touches == 1);
+    move(5);
+    CHECK(g_touches == 2);
+    for (int i = 0; i < 100; ++i) move(5);
+    CHECK(g_touches == 3);
+    move(100);
+    for (int i = 0; i < 100; ++i) move(100);
+    CHECK(g_touches == 3);
+    shogo::objects().clear();
+}
+
+// A shot finds what isn't solid but asks to be hit (17_Lost_Cat's cat).
+static void testRayHit()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    EngineObject *cat = shogo::objects().create(false);
+    cat->type = OT_MODEL;
+    cat->pos = DVector(100, 0, 0);
+    cat->dims = DVector(20, 25, 10);
+    IntersectQuery q;
+    memset(&q, 0, sizeof q);
+    q.m_To = DVector(500, 0, 0);
+    q.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID;
+    IntersectInfo info;
+    CHECK(!shogo::intersectSegment(s, &q, &info, false));
+    cat->flags = FLAG_RAYHIT;
+    CHECK(shogo::intersectSegment(s, &q, &info, false) && info.m_hObject == shogo::toHObject(cat));
+    CHECK(shogo::intersectSegment(s, &q, &info, true));
+    shogo::objects().clear();
+}
+
+// SS_PAUSED: the world's time stands still, and goes on where it was.
+static void testPause()
+{
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    s.worldRunning = true;
+    shogo::EngineObject *o = shogo::objects().create(false);
+    o->type = OT_MODEL;
+    o->flags = FLAG_GOTHRUWORLD;
+    o->velocity = DVector(100, 0, 0);
+    s.update(0.1);
+    CHECK(std::fabs(s.time - 0.1) < 1e-9 && std::fabs(o->pos.x - 10) < 0.01f);
+    s.paused = true;
+    for (int i = 0; i < 50; ++i) s.update(0.1);
+    CHECK(std::fabs(s.time - 0.1) < 1e-9 && std::fabs(o->pos.x - 10) < 0.01f);
+    s.paused = false;
+    s.update(0.1);
+    CHECK(std::fabs(s.time - 0.2) < 1e-9 && std::fabs(o->pos.x - 20) < 0.01f);
+    shogo::objects().clear();
+}
+
 static void testModelAnimation()
 {
     shogo::ModelInfo info;
@@ -816,10 +944,23 @@ static void testSoundMixer(const shogo::ResourceFS &fs)
     m.clear();
 
     // The menu pauses effects and plays a loop through the music slider.
+    info.m_dwFlags = PLAYSOUND_LOCAL | PLAYSOUND_LOOP | PLAYSOUND_GETHANDLE;
+    const auto effect = m.play(info, nullptr, false);
     m.pause(true);
-    m.play(info, nullptr, false);
     energy(l, r);
     CHECK(l == 0 && r == 0);
+    // Its own sounds play right away: held too, they all went off together
+    // as the menu closed.
+    info.m_dwFlags = PLAYSOUND_LOCAL;
+    m.play(info, nullptr, false);
+    energy(l, r);
+    CHECK(l > 0 && r > 0);
+    m.pause(false);
+    energy(l, r);
+    CHECK(l > 0 && r > 0);
+    m.kill(effect);
+    m.clear();
+    m.pause(true);
     m.setVolume(0);
     auto &score = shogo::music();
     const int savedVolume = score.volume();
@@ -1412,9 +1553,37 @@ static void testGamepad()
     CHECK(repeats >= 6 && repeats <= 8);  // a second: 0.4 s, then every 0.09 s
     s = {};
     CHECK(pad.update(s, PadMode::Menus, 0.02).keys == (Keys{{0x28, 0}}));
-    // Looking: nothing near the middle, and the same turn at any frame rate.
-    s.rightX = 0.15f;
-    CHECK(pad.update(s, PadMode::Play, 0.02).yaw == 0);
+    // Dead zones: none unless asked for, each stick its own, and what's left
+    // of its way still goes from nothing to all of it.
+    s.leftY = -0.02f, s.rightX = 0.02f;
+    o = pad.update(s, PadMode::Play, 0.02);
+    CHECK(has(o, "Forward") && has(o, "Speed") && o.yaw > 0);
+    o = pad.update(s, PadMode::Play, 0.02, 1, 0.1f, 0);
+    CHECK(o.commands.empty() && o.yaw > 0);
+    o = pad.update(s, PadMode::Play, 0.02, 1, 0, 0.1f);
+    CHECK(has(o, "Forward") && o.yaw == 0);
+    s = {};
+    o = pad.update(s, PadMode::Play, 0.02);
+    CHECK(o.commands.empty() && o.yaw == 0 && o.pitch == 0);
+    // Walking: as fast as it's pushed, all of it from nine tenths on, and
+    // exactly where it points.
+    s.leftY = -0.45f;
+    CHECK(std::fabs(pad.update(s, PadMode::Play, 0.02).forward - 0.5f) < 0.001f);
+    s.leftY = -0.9f;
+    o = pad.update(s, PadMode::Play, 0.02);
+    CHECK(o.forward == 1 && std::fabs(o.right) < 1e-6f && !has(o, "Speed"));
+    CHECK(pad.update(s, PadMode::Play, 0.02, 1, 0.5f, 0).forward == 1);
+    s.leftX = 0.3f, s.leftY = 0.9f;
+    o = pad.update(s, PadMode::Play, 0.02);
+    CHECK(std::fabs(std::hypot(o.forward, o.right) - 1) < 0.001f && std::fabs(o.right / o.forward + 1 / 3.0f) < 0.001f);
+    CHECK(pad.update(s, PadMode::Menus, 0.02).forward == 0);
+    s = {};
+    pad.update(s, PadMode::Menus, 0.02);
+    s.leftY = -0.75f, s.rightX = 1;
+    CHECK(!has(pad.update(s, PadMode::Play, 0.02), "Speed") && has(pad.update(s, PadMode::Play, 0.02, 1, 0.5f, 0), "Speed"));
+    CHECK(pad.update(s, PadMode::Play, 0.02).yaw == pad.update(s, PadMode::Play, 0.02, 1, 0, 0.5f).yaw);
+    s = {};
+    // Looking: the same turn at any frame rate.
     s.rightX = 1;
     float at50 = 0, at100 = 0;
     for (int i = 0; i < 50; ++i) at50 += pad.update(s, PadMode::Play, 0.02).yaw;
@@ -2040,6 +2209,10 @@ int main()
     testConsoleVars();
     testInputConfigLines();
     testGamepad();
+    testLift();
+    testRestingTouches();
+    testRayHit();
+    testPause();
     testRotations();
     testMessages();
     testCollision();

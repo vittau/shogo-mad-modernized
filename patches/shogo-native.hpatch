@@ -68,6 +68,8 @@ file ClientShellDLL/BaseMenu.cpp d6fb545c920d65c5
 + ["\t\t}\n"]
 + ["\t}\n"]
 file ClientShellDLL/CMoveMgr.cpp a19783aab5fa17b2
+@ 2 0 -
++ [[2, 0, 10], "shogo_stick_walk", [2, 19, null]]
 @ 41 0 -
 + [[39, 0, 5], "INI", [39, 7, 11], "vCarryOffset", [39, 30, null]]
 + [[40, 0, 3], "fSpeedCap", [40, 14, 18], ".0f;\n"]
@@ -86,6 +88,20 @@ file ClientShellDLL/CMoveMgr.cpp a19783aab5fa17b2
 + [[264, 0, 4], [83, 3, 15], [264, 13, 18], ")\n"]
 + [[263, 0, null]]
 + [[264, 0, 30], "MOVING;\n"]
+@ 374 1 ba180fea81af8c9e
++ ["\t// Native port: not while", [1353, 18, 30], "pushes along. Looking up less than some\n"]
++ ["\t// 40 degrees this took off more than the push", ["ClientRes/ClientRes.rc", 1755, 33, 49], "dded, each\n"]
++ ["\t// frame anew, and left the climb one frame's worth of speed: 52 units/s at\n"]
++ ["\t// 30 fps, 26 at 60, 13 at 120. (The ladder's speed limit still holds.)\n"]
++ ["\n"]
++ ["\tconst DDWORD dwPushing = B", [372, 3, 6], [208, 26, 37], [1142, 36, 47], "REVERSE", [1142, 36, 47], [153, 40, 51], " |\n"]
++ ["\t\tB", [372, 3, 6], [238, 26, 42], [1142, 36, 72], [1142, 51, 63], "UCK;\n"]
++ ["\n"]
++ [[374, 0, 28], " &&", ["ObjectDLL/BaseAI.cpp", 2686, 5, 27], "dwPushing))\n"]
+@ 412 1 ae01e9f1f263eb7a
++ ["\t\t// Native port: not from a ladder, held on to: the bent tops of its rails\n"]
++ ["\t\t// c", [410, 9, 12], "t as a slope, and it threw", [1353, 18, 30], "back down from the last rung.\n"]
++ [[412, 0, 36], [725, 58, null]]
 @ 419 0 -
 + [[416, 0, 3], [291, 2, 12], "ownhill;\n"]
 + [[419, 0, 18], "Downhill", [419, 24, 36], "1", [419, 40, null]]
@@ -104,10 +120,43 @@ file ClientShellDLL/CMoveMgr.cpp a19783aab5fa17b2
 + [[429, 0, 3], "\tfSpeed *= (DFLOAT)pow(sqrt(1.0", [429, 11, 14], "ny * ny),", [1094, 12, 24], " * 30.0", [429, 26, null]]
 + ["\t", [432, 0, null]]
 + [[429, 0, 3], [429, 14, 19], "ULSCALAR", [429, 21, 26], ", vDownhill, fSpeed", [429, 26, null]]
+@ 539 1 63208be922c6a27a
++ [[537, 0, 4], "Native port: a sti", [537, 7, 10], "goes from", [875, 48, 58], "still to", [537, 13, 21], " by itself.\n"]
++ ["\tshogo::StickWalk stick;\n"]
++ [[539, 0, 4], [539, 6, 26], "(", [208, 22, 37], " | ", [539, 26, 35], "EVERSE", [1142, 36, 47], [153, 40, 51], [1142, 36, 47], [236, 41, null]]
++ ["\t\tstick", [541, 9, 12], "shogo::stickWalk", [541, 12, 15], "pClientDE", [541, 88, null]]
++ ["\n"]
++ [[539, 0, 38], " || stick.speed > 0.0f", [539, 38, null]]
+@ 590 0 -
++ ["\tif (stick.speed > 0.0f)\n"]
++ ["\t{\n"]
++ ["\t\t", [587, 7, 29], " * stick.speed;\n"]
++ ["\t", [591, 0, 4], "In the air ", [591, 7, 10], "adds no speed beyond that, but takes none away: a jump\n"]
++ ["\t", [591, 0, 4], "goes as far as ", [591, 7, 10], "would with a key let go.\n"]
++ ["\t", ["ObjectDLL/BaseCharacter.cpp", 2387, 0, 22], [725, 43, null]]
++ ["\t\t{\n"]
++ [[572, 0, 10], "Now = ", [600, 6, 18], [587, 11, 14], ");\n"]
++ ["\t\t\tif (fNow >", [587, 6, 14], ") fNow", [587, 19, null]]
++ ["\t\t\tif (fNow", [600, 22, 38], [587, 6, 23], "Now;\n"]
++ ["\t", [588, 0, null]]
++ [[588, 0, null]]
 @ 593 0 -
 + [[591, 0, 4], "Native port: remember the l", [591, 5, 9], ", ", [1088, 15, 35], " holds the move to it.\n"]
 + ["\tm_fSpee", [573, 24, 38], [591, 4, 9], ";\n"]
 + ["\tm_bSpeedCapAll =", [594, 3, 40], ";\n"]
+@ 737 0 -
++ ["\t\t// Native port: exactly where the ", [762, 13, 24], "s, not one of eight ways.\n"]
++ ["\t\tconst DDWORD ", [49, 3, 20], [737, 8, 24], ";\n"]
++ [[737, 0, 6], "stick.speed > 0.0f)\n"]
++ [[738, 0, null]]
++ [[739, 0, 3], [739, 17, 22], " =", [739, 23, 32], " * (stick.forward", [827, 63, 76], ") + vRight * (stick.right *", [739, 33, null]]
++ [[739, 0, 7], [740, 7, 27], [739, 17, 22], [739, 44, null]]
++ ["\t\t\t", [737, 8, 26], "= ~(", [737, 27, 42], [1142, 36, 47], "REVERSE", [1142, 36, 47], [153, 40, 51], [1142, 36, 47], [149, 40, null]]
++ ["\t\t}\n"]
++ ["\n"]
+@ 853 0 -
++ ["\n"]
++ [[175, 0, 14], [855, 28, 33], "= ", [164, 26, null]]
 @ 1095 0 -
 + ["\tDV", [1093, 12, 15], "or velBefore;\n"]
 + [[1095, 0, 15], [754, 17, 44], "Before", [1095, 35, null]]
@@ -857,14 +906,18 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + ["\tUnbindHiddenCommands(", [824, 1, 10], [824, 59, null]]
 + ["\tSetUpReloadCommand(", [824, 1, 10], [824, 59, null]]
 + ["\tSetUpGamepad(", [824, 1, 10], [824, 59, null]]
-@ 2971 0 -
+@ 1846 1 49024892d29d82e2
++ ["\t// Native port: the p", [1843, 9, 14], " waits", [3595, 33, 43], "w", [1843, 17, 21], " while", [4141, 51, 67], " or a\n"]
++ ["\t// dialog ha", ["ClientShellDLL/RiotClientShell.h", 441, 31, 48], " (they fell on", [6275, 21, 31], "t).\n"]
++ [[4716, 1, 20], [2660, 15, 40], [1846, 1, null]]
+@ 2970 0 -
++ ["\n"]
 + [[2971, 0, 4], "Native port:", [2971, 18, 24], [3394, 19, 30], "wheel open they point at a weapon.\n"]
 + ["\tif (m_weaponWheel.IsOpen())\n"]
 + ["\t{\n"]
 + [[2718, 0, 10], "Wheel.Point", [2969, 26, 34], "[0],", [3007, 79, 90], [2969, 34, null]]
 + [[3038, 0, 11], [2969, 20, 26], [237, 30, 41], [2969, 26, 35], ");\n"]
 + ["\t}\n"]
-+ ["\n"]
 @ 4109 1 9fe31bed670de650
 + [[4109, 0, 17], "(char*)", [4109, 17, null]]
 @ 4115 1 bffd35113bdf767b

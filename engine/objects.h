@@ -32,6 +32,10 @@ struct EngineObject {
     DRotation rot{0, 0, 0, 1};
     float color[4] = {1, 1, 1, 1};
     float mass = 1.0f, friction = 1.0f, forceIgnoreLimit = 0.0f;
+    // Told to stay where it is (MoveObject to its own place), and already
+    // touching what it touches there, at this place and size.
+    bool resting = false;
+    DVector restPos{}, restDims{};
     float lightColor[3] = {1, 1, 1};
     float lightRadius = 0;
     std::string filename, skin, name;

@@ -62,7 +62,7 @@ const Action kActions[] = {
 const int kActionCount = int(sizeof kActions / sizeof *kActions);
 
 // The menu's rows.
-enum { LookSpeed, LookStick, Invert, WheelPointer, FirstAction, Defaults = FirstAction + kActionCount, Back, RowCount };
+enum { LookSpeed, LookStick, Invert, LeftDeadZone, RightDeadZone, WheelPointer, FirstAction, Defaults = FirstAction + kActionCount, Back, RowCount };
 
 const int kSpacing = 3;
 
@@ -88,6 +88,14 @@ int choice(CClientDE *client, const char *variable)
 void changeChoice(CClientDE *client, const char *variable, int delta)
 {
     run(client, std::string(variable) + " " + std::to_string((choice(client, variable) + delta + 3) % 3));
+}
+
+const char *deadZoneOf(int row) { return row == LeftDeadZone ? "GamepadDeadZoneLeft" : "GamepadDeadZoneRight"; }
+
+int deadZone(CClientDE *client, int row)  // in percent
+{
+    HCONSOLEVAR v = client->GetConsoleVar(const_cast<char *>(deadZoneOf(row)));
+    return v ? std::clamp(int(client->GetVarValueFloat(v) + 0.5f), 0, 50) : 0;
 }
 
 // The button bound to a command, "" if none.
@@ -146,6 +154,9 @@ void CGamepadMenu::change(int delta)
         changeChoice(m_pClientDE, "WheelPointer", delta);
     } else if (m_nSelection == LookStick) {
         changeChoice(m_pClientDE, "GamepadLook", delta);
+    } else if (m_nSelection == LeftDeadZone || m_nSelection == RightDeadZone) {
+        const int percent = std::clamp(deadZone(m_pClientDE, m_nSelection) + delta, 0, 50);
+        run(m_pClientDE, std::string(deadZoneOf(m_nSelection)) + " " + std::to_string(percent));
     } else {
         return;
     }
@@ -161,7 +172,7 @@ void CGamepadMenu::Return()
         Esc();
         return;
     }
-    if (m_nSelection == LookSpeed) return;
+    if (m_nSelection == LookSpeed || m_nSelection == LeftDeadZone || m_nSelection == RightDeadZone) return;
     if (m_nSelection == LookStick || m_nSelection == Invert || m_nSelection == WheelPointer) {
         change(1);
         return;
@@ -171,6 +182,7 @@ void CGamepadMenu::Return()
         run(m_pClientDE, "GamepadSensitivity 1");
         run(m_pClientDE, "WheelPointer 0");
         run(m_pClientDE, "GamepadLook 0");
+        for (int row : {LeftDeadZone, RightDeadZone}) run(m_pClientDE, std::string(deadZoneOf(row)) + " 0");
         m_pRiotMenu->GetSettings()->Control[RS_CTRL_JOYINVERTY].nValue = 0;
         run(m_pClientDE, "JoyInvertY 0");
     } else {
@@ -288,6 +300,10 @@ DBOOL CGamepadMenu::LoadSurfaces()
     text(rows[LookStick].value, 0, kLookSticks[choice(m_pClientDE, "GamepadLook")]);
     text(rows[Invert].name, 0, "invert look");
     text(rows[Invert].value, m_pRiotMenu->GetSettings()->Control[RS_CTRL_JOYINVERTY].nValue ? IDS_YES : IDS_NO, nullptr);
+    for (int row : {LeftDeadZone, RightDeadZone}) {
+        text(rows[row].name, 0, row == LeftDeadZone ? "left dead zone" : "right dead zone");
+        text(rows[row].value, 0, (std::to_string(deadZone(m_pClientDE, row)) + "%").c_str());
+    }
     text(rows[WheelPointer].name, 0, "wheel pointer");
     text(rows[WheelPointer].value, 0, kWheelPointers[choice(m_pClientDE, "WheelPointer")]);
     DeviceBinding *bindings = m_pClientDE->GetDeviceBindings(DEVICETYPE_JOYSTICK);

@@ -58,6 +58,7 @@ public:
     std::string worldName;
     bool worldRunning = false;
     double time = 0, frameTime = 0;
+    bool paused = false;  // SS_PAUSED: the world stands still, messages still arrive
     ServerClient client;
     DVector globalForce{0, -2000, 0};
     std::vector<uint8_t> gameInfo;  // StartGameRequest::m_pGameInfo (GetGameInfo)
@@ -125,6 +126,7 @@ public:
         // A config line with more than one argument ("ModelAdd 0 0 0"): all of
         // them, so the line can be written back as it was.
         std::vector<std::string> args;
+        bool saved = true;  // in autoexec.cfg
     };
     Var *find(const std::string &name);
     Var *set(const std::string &name, const std::string &value);

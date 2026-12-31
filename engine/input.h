@@ -61,6 +61,7 @@ public:
 
     bool enabled = true;  // SetInputState
     bool isCommandOn(int action) const;
+    bool isBoundOn(int action) const;  // by a key or button, not the stick
     // Fills offsets[3] with the mouse movement since the last call, scaled.
     void axisOffsets(float *offsets);
     void clear();

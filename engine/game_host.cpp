@@ -8,6 +8,8 @@
 #include "engine/messages.h"
 #include "engine/stub_support.h"
 
+#include "shogo_stick_walk.h"
+
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -222,7 +224,9 @@ void GameHost::gamepad(const PadState &now, double dt)
     const int look = int(number("GamepadLook", 0));
     if (look == 1) pad.rightY = 0;
     if (look == 2) pad.rightX = 0;
-    const Gamepad::Output out = m_pad.update(pad, mode, dt, sensitivity > 0 ? sensitivity : 1);
+    auto dead = [&](const char *name) { return std::clamp(number(name, 0), 0.0f, 80.0f) / 100; };
+    const Gamepad::Output out = m_pad.update(pad, mode, dt, sensitivity > 0 ? sensitivity : 1, dead("GamepadDeadZoneLeft"),
+                                             dead("GamepadDeadZoneRight"));
     // Only the menus see these keys: they aren't held for commands bound to
     // them, nor taken for the key a menu is waiting for.
     for (const auto &[vk, down] : out.keys) {
@@ -234,6 +238,19 @@ void GameHost::gamepad(const PadState &now, double dt)
         else if (input.tracking()) clientShell->OnKeyDown(clientShell, 0x1B, 1);  // a menu waiting for a key: never mind
     }
     input.padHeld(out.buttons, out.commands, dt);
+    // Keys that move, or walk, have it their way: a stick a little off its
+    // centre doesn't slow them to a walk.
+    bool keys = false;
+    for (const char *name : {"Forward", "Backward", "StrafeLeft", "StrafeRight", "Speed"}) keys |= input.isBoundOn(input.actionId(name));
+    if (keys) input.padHeld(out.buttons, {}, 0);
+    auto tell = [&](const char *name, float value) {
+        ConsoleVars::Var *v = session.vars.find(name);
+        if (!v) v = session.vars.set(name, "0");
+        v->number = value;
+        v->saved = false;
+    };
+    tell(kStickForward, keys ? 0 : out.forward);
+    tell(kStickRight, keys ? 0 : out.right);
     const int wheel = input.actionId("WeaponWheel");
     if (session.wheelOpen() && input.isCommandOn(wheel)) {
         // Only what the player chose to point with does. A stick goes far

@@ -766,6 +766,15 @@ void updateAttachments(EngineObject *parent)
             if (!parent || a->parent == parent) placeAttachment(*a);
 }
 
+std::vector<EngineObject *> attachedTo(const EngineObject *parent)
+{
+    std::vector<EngineObject *> out;
+    for (const auto &a : g_attachments)
+        if (a->parent == parent)
+            if (EngineObject *child = objects().find(a->child); child && !child->removed) out.push_back(child);
+    return out;
+}
+
 void objectRemoved(EngineObject *o)
 {
     effectsObjectRemoved(o);

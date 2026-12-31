@@ -803,9 +803,12 @@ DRESULT apiRunWorld() { return S().runWorld(); }
 
 DBOOL upperStrcmp(char *a, char *b) { return (a && b && strcasecmp(a, b) == 0) ? DTRUE : DFALSE; }
 
-DDWORD g_serverFlags = 0;
-DDWORD getServerFlags() { return g_serverFlags; }
-DDWORD setServerFlags(DDWORD f) { g_serverFlags = f; return f; }
+DDWORD getServerFlags() { return S().paused ? SS_PAUSED : 0; }
+DDWORD setServerFlags(DDWORD f)
+{
+    S().paused = (f & SS_PAUSED) != 0;
+    return getServerFlags();  // (some flags may not be accepted)
+}
 DRESULT cacheFile(DDWORD, char *) { return LT_OK; }
 DRESULT okNoArgs() { return LT_OK; }
 
@@ -1230,8 +1233,12 @@ void Server::enterClient()
 
 void Server::update(double dt)
 {
+    // Paused (SS_PAUSED: the game's menus, dialogs and mission log), the
+    // world's time stands still and nothing in it moves. The client's messages
+    // still arrive: they save, load, and end the pause.
+    const bool wasPaused = paused;
     frameTime = dt;
-    time += dt;
+    if (!wasPaused) time += dt;
 
     while (!fromClient.empty()) {
         PendingMessage pm = std::move(fromClient.front());
@@ -1241,6 +1248,11 @@ void Server::update(double dt)
         pm.msg->magic = 0;
     }
     if (!worldRunning) return;
+    if (paused || wasPaused) {
+        flushRemovals();
+        updateAttachments();
+        return;
+    }
 
     if (shell && shell->Update) shell->Update(shell, (DFLOAT)dt);
 

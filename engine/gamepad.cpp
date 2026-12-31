@@ -8,8 +8,9 @@ namespace shogo {
 
 namespace {
 
-const float kDeadZone = 0.2f;
-const float kWalk = 0.7f;             // the left stick short of this walks
+const float kLetGo = 0.2f;             // short of this the wheel's stick has been let go
+const float kFullWalk = 0.9f;         // the left stick runs from here on: holding it all the way is work
+const float kWalk = 0.7f;             // short of this share of the running speed, it's a walk
 const float kYaw = 3.6f, kPitch = 2.2f;  // radians per second, stick all the way
 const double kFirstRepeat = 0.4, kNextRepeat = 0.09;
 
@@ -57,7 +58,13 @@ int padButton(const std::string &name)
     return -1;
 }
 
-Gamepad::Output Gamepad::update(const PadState &pad, PadMode mode, double dt, float sensitivity)
+// How far a stick is pushed beyond its dead zone: 0 at its edge, 1 at `full`.
+static float pushed(float x, float y, float dead, float full)
+{
+    return std::clamp((std::hypot(x, y) - dead) / (full - dead), 0.0f, 1.0f);
+}
+
+Gamepad::Output Gamepad::update(const PadState &pad, PadMode mode, double dt, float sensitivity, float leftDead, float rightDead)
 {
     const bool playing = mode == PadMode::Play;
     Output out;
@@ -65,7 +72,8 @@ Gamepad::Output Gamepad::update(const PadState &pad, PadMode mode, double dt, fl
     std::copy(pad.button, pad.button + PadButtonCount, down);
 
     const float left = std::hypot(pad.leftX, pad.leftY);
-    float x = left > kDeadZone ? pad.leftX / left : 0, y = left > kDeadZone ? pad.leftY / left : 0;
+    const float walk = pushed(pad.leftX, pad.leftY, leftDead, kFullWalk);
+    const float x = left > 0 ? pad.leftX / left : 0, y = left > 0 ? pad.leftY / left : 0;
     if (mode != PadMode::Menus) m_stickReady = false;
     else if (left < 0.3f) m_stickReady = true;
     if (mode == PadMode::Menus) {
@@ -74,18 +82,23 @@ Gamepad::Output Gamepad::update(const PadState &pad, PadMode mode, double dt, fl
             if (std::fabs(y) >= std::fabs(x)) down[y < 0 ? PadUp : PadDown] = true;
             else down[x < 0 ? PadLeft : PadRight] = true;
         }
-    } else if (playing) {
-        // Eight directions, as the game's keys have them.
+    } else if (playing && walk > 0) {
+        out.forward = -y * walk;
+        out.right = x * walk;
+        // And the nearest of the eight ways the game's keys have, for all that
+        // goes by them.
         const float kSide = 0.38f;  // sin 22.5
         if (y < -kSide) out.commands.push_back("Forward");
         if (y > kSide) out.commands.push_back("Backward");
         if (x < -kSide) out.commands.push_back("StrafeLeft");
         if (x > kSide) out.commands.push_back("StrafeRight");
-        if (!out.commands.empty() && left < kWalk) out.commands.push_back("Speed");  // the port's walk key
-
+        m_walks = walk < (m_walks ? kWalk + 0.05f : kWalk);
+        if (m_walks) out.commands.push_back("Speed");  // the port's walk key
+    }
+    if (playing) {
         const float right = std::hypot(pad.rightX, pad.rightY);
-        if (right > kDeadZone) {
-            const float push = std::min((right - kDeadZone) / (1 - kDeadZone), 1.0f);
+        const float push = pushed(pad.rightX, pad.rightY, rightDead, 1);
+        if (push > 0) {
             const float speed = push * push * sensitivity * float(dt) / right;  // slow near the middle, for aiming
             out.yaw = pad.rightX * speed * kYaw;
             out.pitch = pad.rightY * speed * kPitch;
@@ -137,9 +150,9 @@ bool WheelStick::update(PadState &pad, bool left, bool open, double dt, float *x
         m_startX = inUse ? px : 0;
         m_startY = inUse ? py : 0;
     }
-    m_used = std::hypot(px, py) < kDeadZone ? 0 : m_used + dt;
+    m_used = std::hypot(px, py) < kLetGo ? 0 : m_used + dt;
     m_wasOpen = open;
-    if (!open && std::hypot(px, py) < kDeadZone) m_taken = false;
+    if (!open && std::hypot(px, py) < kLetGo) m_taken = false;
     if (m_taken) px = py = 0;
     if (!open) return false;
     m_moved |= std::hypot(*x - m_startX, *y - m_startY) > 0.4f;
