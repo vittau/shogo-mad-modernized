@@ -3,7 +3,9 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
-## Unreleased
+## linux-beta-3
+
+Two fixes for places where beta 2 could leave you stuck. Saves and settings carry on.
 
 - **Lifts go when you're on them.** Stepping on a lift a little early and standing there
   waiting, it never left; and calling it from the button and then stepping on could turn it
