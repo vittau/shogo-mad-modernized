@@ -487,7 +487,7 @@ static void testRestingTouches()
     shogo::objects().clear();
 }
 
-// A volume the game turned off (no flags left) isn't there, so what shares its
+// A volume the game turned off (flags cleared) isn't there, so what shares its
 // space is found instead (32_Museum's water, with the fan's current off).
 static void testVolumesOff()
 {
@@ -508,8 +508,10 @@ static void testVolumesOff()
     CHECK(shogo::pointContainers(s, DVector(0, 0, 0), found, 2) == 2);
     for (EngineObject *off : volumes) {
         const DDWORD flags = off->flags;
-        off->flags = 0;
-        CHECK(shogo::pointContainers(s, DVector(0, 0, 0), found, 1) == 1 && found[0] != off);
+        for (unsigned left : {0u, unsigned(FLAG_RAYHIT)}) {  // as turned off, and after loading a save
+            off->flags = left;
+            CHECK(shogo::pointContainers(s, DVector(0, 0, 0), found, 1) == 1 && found[0] != off);
+        }
         off->flags = flags;
     }
     CHECK(shogo::pointContainers(s, DVector(0, 200, 0), found, 2) == 0);

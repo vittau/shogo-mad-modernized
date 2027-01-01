@@ -3,6 +3,11 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## linux-beta-4
+
+- **The museum's tunnel stays flooded after loading, too.** Beta 3's fix only held until you
+  loaded a save made with the fan already off. Such saves are fine now; nothing to redo.
+
 ## linux-beta-3
 
 Two fixes for places where beta 2 could leave you stuck. Saves and settings carry on.
