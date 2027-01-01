@@ -116,6 +116,9 @@ struct WorldData {
 
     static std::unique_ptr<WorldData> parse(const std::vector<uint8_t> &data, std::string *err);
     const WorldBsp *model(const std::string &name) const;
+    // The model of an object placed in the level: the one with its name,
+    // nearest to it when several have it (compared without case).
+    const WorldBsp *modelOf(const WorldObject &object) const;
 };
 
 }  // namespace shogo

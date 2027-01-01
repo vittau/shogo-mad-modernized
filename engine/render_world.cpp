@@ -304,7 +304,7 @@ void WorldRenderer::load(const WorldData &world, const ResourceFS &fs, bool live
     }
 
     // Destroyed objects are absent even on the first frame of a restored save.
-    // Match the server's first BSP by name. Standalone map viewers have no
+    // Match the server's BSP for each (modelOf). Standalone map viewers have no
     // object list and still need to show the original map geometry.
     m_requiresPlacement.assign(world.models.size(), false);
     if (liveGame) {
@@ -312,9 +312,7 @@ void WorldRenderer::load(const WorldData &world, const ResourceFS &fs, bool live
             const char *cls = o.className.c_str();
             if (strcasecmp(cls, "DestructableDoor") && strcasecmp(cls, "DestructableRotatingDoor") &&
                 strcasecmp(cls, "RotatingWorldModel") && strcasecmp(cls, "WorldModelDebris")) continue;
-            const WorldProp *name = o.find("Name");
-            if (!name || name->string.empty()) continue;
-            if (const WorldBsp *b = world.model(name->string))
+            if (const WorldBsp *b = world.modelOf(o))
                 m_requiresPlacement[size_t(b - world.models.data())] = true;
         }
     }

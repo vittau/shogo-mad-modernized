@@ -44,6 +44,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -114,6 +115,16 @@ static void testWorlds(const shogo::ResourceFS &fs)
             continue;
         }
         CHECK(!w->objects.empty() && !w->models.empty());
+        // Where models share a name, each has an object of its own.
+        std::map<const shogo::WorldBsp *, bool> shared;
+        for (const auto &m : w->models)
+            if (!m.name.empty() && w->model(m.name) != &m) shared[&m] = shared[w->model(m.name)] = false;
+        for (const auto &o : w->objects)
+            if (auto it = shared.find(w->modelOf(o)); it != shared.end()) it->second = true;
+        for (const auto &[m, owned] : shared) {
+            if (!owned) fprintf(stderr, "  %s: a model %s without an object\n", name.c_str(), m->name.c_str());
+            CHECK(owned);
+        }
         // The BSP: a player start is in open space, far away is not.
         for (const auto &o : w->objects) {
             if (o.className != "GameStartPoint") continue;
@@ -516,6 +527,35 @@ static void testVolumesOff()
     }
     CHECK(shogo::pointContainers(s, DVector(0, 200, 0), found, 2) == 0);
     shogo::objects().clear();
+}
+
+// Objects whose models share a name each get their own, the nearest
+// (36_Kato_Center's door1 and Door1).
+static void testModelsSharingName()
+{
+    shogo::WorldData w;
+    shogo::WorldBsp door;
+    door.name = "door1";
+    door.translation = {0, -160, -288};
+    w.models = {shogo::WorldBsp{}, door, door};
+    w.models[2].name = "Door1";
+    w.models[2].translation = {2528, -992, 1856};
+    auto object = [](const char *name, float x, float y, float z) {
+        shogo::WorldObject o;
+        shogo::WorldProp n, p;
+        n.name = "Name";
+        n.type = shogo::WorldProp::String;
+        n.string = name;
+        p.name = "Pos";
+        p.type = shogo::WorldProp::Vector;
+        p.vec[0] = x, p.vec[1] = y, p.vec[2] = z;
+        o.props = {n, p};
+        return o;
+    };
+    CHECK(w.modelOf(object("door1", 0, -160, -288)) == &w.models[1]);
+    CHECK(w.modelOf(object("Door1", 2528, -1024, 1856)) == &w.models[2]);
+    CHECK(w.modelOf(object("door1", 2528, -1024, 1856)) == &w.models[2]);
+    CHECK(w.modelOf(object("door2", 0, 0, 0)) == nullptr);
 }
 
 // A shot finds what isn't solid but asks to be hit (17_Lost_Cat's cat).
@@ -2243,6 +2283,7 @@ int main()
     testLift();
     testRestingTouches();
     testVolumesOff();
+    testModelsSharingName();
     testRayHit();
     testPause();
     testRotations();

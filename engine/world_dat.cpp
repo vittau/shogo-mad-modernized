@@ -311,6 +311,28 @@ const WorldBsp *WorldData::model(const std::string &name) const
     return nullptr;
 }
 
+const WorldBsp *WorldData::modelOf(const WorldObject &object) const
+{
+    // 36_Kato_Center has a small "door1" and, far from it, the big "Door1" Ryo
+    // comes out of; other levels have two "sign1", two "Glass-Destruct17"...
+    // By name alone both objects took the first model, and the second stood
+    // there as scenery: a door that never opened, and that Ryo ran through.
+    const WorldProp *name = object.find("Name"), *pos = object.find("Pos");
+    if (!name || name->string.empty()) return nullptr;
+    const WorldBsp *best = nullptr;
+    float bestDistance = 0;
+    for (const auto &m : models) {
+        if (strcasecmp(m.name.c_str(), name->string.c_str()) != 0) continue;
+        if (!pos) return &m;
+        const float dx = m.translation.x - pos->vec[0], dy = m.translation.y - pos->vec[1],
+                    dz = m.translation.z - pos->vec[2], distance = dx * dx + dy * dy + dz * dz;
+        if (best && distance >= bestDistance) continue;
+        best = &m;
+        bestDistance = distance;
+    }
+    return best;
+}
+
 std::unique_ptr<WorldData> WorldData::parse(const std::vector<uint8_t> &data, std::string *err)
 {
     auto w = std::make_unique<WorldData>();

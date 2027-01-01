@@ -3,6 +3,15 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## linux-beta-5
+
+- **Ryo waits for his door.** In the last room, his mech ran straight through its closed
+  door and was on top of you when the cutscene ended. The door opens now, and he comes out
+  once it's up. Load a save from before this level: one made in it keeps the old door.
+- **Doors, glass, signs and crates that did nothing.** A dozen levels have two with the same
+  name, and the second was only scenery: you could walk or shoot through it, and it never
+  opened or broke.
+
 ## linux-beta-4
 
 - **The museum's tunnel stays flooded after loading, too.** Beta 3's fix only held until you
