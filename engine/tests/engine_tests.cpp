@@ -487,6 +487,35 @@ static void testRestingTouches()
     shogo::objects().clear();
 }
 
+// A volume the game turned off (no flags left) isn't there, so what shares its
+// space is found instead (32_Museum's water, with the fan's current off).
+static void testVolumesOff()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    shogo::WorldBsp box;
+    box.points = {{-50, -50, -50}, {50, 50, 50}};
+    s.world->models = {shogo::WorldBsp{}, box, box};
+    EngineObject *volumes[2];
+    for (int i = 0; i < 2; ++i) {
+        volumes[i] = shogo::objects().create(false);
+        volumes[i]->type = OT_CONTAINER;
+        volumes[i]->flags = FLAG_TOUCH_NOTIFY | FLAG_GOTHRUWORLD;
+        volumes[i]->bsp = i + 1;
+    }
+    EngineObject *found[2];
+    CHECK(shogo::pointContainers(s, DVector(0, 0, 0), found, 2) == 2);
+    for (EngineObject *off : volumes) {
+        const DDWORD flags = off->flags;
+        off->flags = 0;
+        CHECK(shogo::pointContainers(s, DVector(0, 0, 0), found, 1) == 1 && found[0] != off);
+        off->flags = flags;
+    }
+    CHECK(shogo::pointContainers(s, DVector(0, 200, 0), found, 2) == 0);
+    shogo::objects().clear();
+}
+
 // A shot finds what isn't solid but asks to be hit (17_Lost_Cat's cat).
 static void testRayHit()
 {
@@ -2211,6 +2240,7 @@ int main()
     testGamepad();
     testLift();
     testRestingTouches();
+    testVolumesOff();
     testRayHit();
     testPause();
     testRotations();

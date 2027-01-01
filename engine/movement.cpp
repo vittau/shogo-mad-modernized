@@ -754,6 +754,11 @@ int pointContainers(Server &s, const DVector &p, EngineObject **out, int max, co
     if (!s.world) return 0;
     for (EngineObject *o : objects().all()) {
         if (o->removed || o->type != OT_CONTAINER || o->bsp < 0 || size_t(o->bsp) >= s.world->models.size()) continue;
+        // The game turns a volume off by clearing all its flags, and then it
+        // isn't there. Only the first liquid found counts for a swimmer, so
+        // 32_Museum's fan, switched off with its current, would take with it
+        // the still water that fills the same space.
+        if (o->flags == 0) continue;
         const WorldBsp &wb = s.world->models[size_t(o->bsp)];
         // The bounds of its points: the model's stored box is offset by its
         // translation, which put every moved-in water volume somewhere else.

@@ -3,6 +3,14 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## Unreleased
+
+- **Lifts go when you're on them.** Stepping on a lift a little early and standing there
+  waiting, it never left; and calling it from the button and then stepping on could turn it
+  straight back. It showed most with Kura, who has to come along.
+- **The museum's tunnel stays flooded.** In the History of Warfare museum, switching off the
+  big fan took the water with it, and there was no swimming up to the level above.
+
 ## linux-beta-2
 
 Fixes for what a playthrough on the Steam Deck ran into. Saves and settings carry on.

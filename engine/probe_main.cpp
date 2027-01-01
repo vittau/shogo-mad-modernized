@@ -77,8 +77,8 @@ int main(int argc, char **argv)
     std::vector<MouseMove> mouse;
     struct PadHold { shogo::PadState pad; int from, to; };
     std::vector<PadHold> pads;  // --pad LX,LY,RX,RY[,button...]@from-to (buttons: numbers of PadButton)
-    struct Teleport { DVector pos; int frame; };
-    std::vector<Teleport> teleports;  // puts the player (and its client mover) somewhere
+    struct Teleport { DVector pos; int frame; std::string name; };
+    std::vector<Teleport> teleports;  // puts the player (and its client mover), or NAME:X,Y,Z@frame, somewhere
     struct Trigger { std::string name; int frame; };
     std::vector<Trigger> triggers;  // a "TRIGGER" message from the player to named objects
     struct Watch { std::string name; int every; };
@@ -140,7 +140,9 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--teleport") && i + 1 < argc) {
             Teleport t{};
-            if (sscanf(argv[++i], "%f,%f,%f@%d", &t.pos.x, &t.pos.y, &t.pos.z, &t.frame) == 4) teleports.push_back(t);
+            const char *arg = argv[++i], *colon = strchr(arg, ':');
+            if (colon) t.name.assign(arg, colon);
+            if (sscanf(colon ? colon + 1 : arg, "%f,%f,%f@%d", &t.pos.x, &t.pos.y, &t.pos.z, &t.frame) == 4) teleports.push_back(t);
         } else if (!strcmp(argv[i], "--trigger") && i + 1 < argc) {
             std::string arg = argv[++i];
             size_t at = arg.rfind('@');
@@ -203,7 +205,10 @@ int main(int argc, char **argv)
     std::vector<double> frameMs;
     for (int i = 0; i < frames && !host.quitRequested(); ++i) {
         for (const Teleport &t : teleports)
-            if (t.frame == i && host.session.server.client.object) {
+            if (t.frame == i && !t.name.empty()) {
+                for (shogo::EngineObject *o : shogo::objects().all())
+                    if (!o->clientOnly && o->name == t.name) o->pos = t.pos;
+            } else if (t.frame == i && host.session.server.client.object) {
                 host.session.server.client.object->pos = t.pos;
                 for (shogo::EngineObject *o : shogo::objects().all())
                     if (o->clientOnly && (o->flags & FLAG_STAIRSTEP)) o->pos = t.pos;
