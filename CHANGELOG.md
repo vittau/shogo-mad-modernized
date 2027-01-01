@@ -3,6 +3,13 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## linux-beta-6
+
+- **Lifts that hold still at the top.** Since beta 3, the lifts that go back by themselves
+  kept sinking and rising under you for as long as you stood on them. They wait for you to
+  step off now. It showed most on the two small ones in the fortress, on the way to
+  Gabriel.
+
 ## linux-beta-5
 
 - **Ryo waits for his door.** In the last room, his mech ran straight through its closed
